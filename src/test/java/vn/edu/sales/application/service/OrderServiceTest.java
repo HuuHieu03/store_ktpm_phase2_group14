@@ -25,6 +25,7 @@ class OrderServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final InventoryStore inventory = mock(InventoryStore.class);
     private final OrderSearchStore searches = mock(OrderSearchStore.class);
+    private final IdempotencyStore idempotency = mock(IdempotencyStore.class);
     private OrderService service;
 
     private final Product keyboard = new Product(11L, "KB-11", "Bàn phím", "",
@@ -40,7 +41,8 @@ class OrderServiceTest {
                 return work.get();
             }
         };
-        service = new OrderService(orders, products, users, transactions, inventory, searches);
+        service = new OrderService(orders, products, users, transactions, inventory, searches,
+                idempotency, java.time.Duration.ofSeconds(10));
         when(users.findByEmail("admin@example.com"))
                 .thenReturn(Optional.of(new User(4L, "admin@example.com", "hash",
                         "Admin", Role.ADMIN, UserStatus.ACTIVE, null)));

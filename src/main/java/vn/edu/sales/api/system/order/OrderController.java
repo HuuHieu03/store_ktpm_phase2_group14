@@ -1,8 +1,10 @@
 package vn.edu.sales.api.system.order;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.sales.application.services.OrderService;
@@ -23,13 +25,27 @@ public class OrderController {
         this.orderService = orderService;
     }
 
+    static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    static final String IDEMPOTENCY_KEY_DOC = "Tuỳ chọn. Mỗi lần đặt hàng sinh 1 key (ví dụ UUID); gửi lại cùng key "
+            + "sau timeout/lỗi mạng sẽ nhận lại đơn cũ (200, header Idempotent-Replayed) thay vì tạo đơn mới.";
+
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse create(Authentication authentication, @Valid @RequestBody CreateOrderRequest request) {
+    public ResponseEntity<OrderResponse> create(
+            Authentication authentication,
+            @Parameter(description = IDEMPOTENCY_KEY_DOC)
+            @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+            @Valid @RequestBody CreateOrderRequest request) {
         List<OrderService.CreateLine> lines = request.items().stream()
                 .map(item -> new OrderService.CreateLine(item.productId(), item.quantity())).toList();
-        return OrderResponse.from(orderService.create(authentication.getName(), request.recipientName(),
+        return placed(orderService.place(authentication.getName(), idempotencyKey, request.recipientName(),
                 request.recipientPhone(), request.shippingAddress(), lines));
+    }
+
+    /** 201 for a new order; 200 + Idempotent-Replayed when the same Idempotency-Key already produced it. */
+    static ResponseEntity<OrderResponse> placed(OrderService.Placement placement) {
+        OrderResponse body = OrderResponse.from(placement.order());
+        if (placement.replayed()) return ResponseEntity.ok().header("Idempotent-Replayed", "true").body(body);
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
     @GetMapping("/me")

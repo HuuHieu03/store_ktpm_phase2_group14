@@ -1,7 +1,9 @@
 package vn.edu.sales.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import vn.edu.sales.application.port.out.*;
 import vn.edu.sales.application.services.InventoryService;
 import vn.edu.sales.application.services.ProductService;
@@ -11,7 +13,10 @@ import vn.edu.sales.application.services.CartService;
 import vn.edu.sales.application.services.OrderService;
 import vn.edu.sales.application.services.PasswordChangeService;
 
+import java.time.Duration;
+
 @Configuration
+@EnableScheduling
 public class ApplicationBeanConfig {
     @Bean
     CurrentUserService currentUserService(UserRepository users) {
@@ -33,9 +38,11 @@ public class ApplicationBeanConfig {
     @Bean
     OrderService orderService(OrderRepository orderRepository, ProductRepository productRepository,
                               UserRepository userRepository, TransactionRunner transactionRunner,
-                              InventoryStore inventoryStore, OrderSearchStore orderSearchStore) {
+                              InventoryStore inventoryStore, OrderSearchStore orderSearchStore,
+                              IdempotencyStore idempotencyStore,
+                              @Value("${app.order.placement-timeout:10s}") Duration placementTimeout) {
         return new OrderService(orderRepository, productRepository, userRepository,
-                transactionRunner, inventoryStore, orderSearchStore);
+                transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, placementTimeout);
     }
 
     @Bean

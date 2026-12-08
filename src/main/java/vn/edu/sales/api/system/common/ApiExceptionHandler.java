@@ -18,7 +18,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import vn.edu.sales.domain.exception.BusinessConflictException;
+import vn.edu.sales.domain.exception.IdempotencyKeyReusedException;
 import vn.edu.sales.domain.exception.InvalidCredentialsException;
+import vn.edu.sales.domain.exception.RequestInProgressException;
 import vn.edu.sales.domain.exception.ResourceNotFoundException;
 import vn.edu.sales.domain.exception.ServiceBusyException;
 
@@ -69,6 +71,20 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header("Retry-After", "1")
                 .body(ApiError.of(HttpStatus.SERVICE_UNAVAILABLE.value(), "SERVICE_BUSY",
+                        exception.getMessage(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    ResponseEntity<ApiError> handleKeyReused(IdempotencyKeyReusedException exception, HttpServletRequest request) {
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED", exception.getMessage(),
+                request.getRequestURI(), null);
+    }
+
+    @ExceptionHandler(RequestInProgressException.class)
+    ResponseEntity<ApiError> handleInProgress(RequestInProgressException exception, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header("Retry-After", "1")
+                .body(ApiError.of(HttpStatus.CONFLICT.value(), "REQUEST_IN_PROGRESS",
                         exception.getMessage(), request.getRequestURI()));
     }
 
