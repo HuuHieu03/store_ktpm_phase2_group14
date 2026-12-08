@@ -2,6 +2,12 @@ spring:
   application:
     name: single-store-service
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+
   datasource:
     url: "jdbc:h2:mem:single-store-team;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE"
     username: sa
@@ -45,6 +51,9 @@ app:
     enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
     max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:20}
     window: ${AUTH_RATE_LIMIT_WINDOW:1m}
+  redis:
+    enabled: ${REDIS_ENABLED:false}
+  instance-id: ${INSTANCE_ID:local}
 
 springdoc:
   swagger-ui:
