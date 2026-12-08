@@ -18,6 +18,8 @@ spring:
 app:
   seed:
     enabled: false
+  auth-rate-limit:
+    enabled: false
   jwt:
     secret: c2luZ2xlLXN0b3JlLXRlc3Qtb25seS1rZXktbm90LWZvci1wcm9kdWN0aW9uLTIwMjY=
     expiration-ms: 3600000
