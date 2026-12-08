@@ -125,3 +125,38 @@ GET {{base}}/api/admin/products/{{c8ProductId}}/inventory
 Authorization: Bearer {{c8AdminToken}}
 
 > {% client.test("audit balances", function() { client.assert(response.status === 200); client.assert(response.body.some(function(m) { return m.type === "SALE" && m.quantityChange === -2; })); client.assert(response.body.some(function(m) { return m.type === "SALE_REVERSAL" && m.quantityChange === 2; })); response.body.forEach(function(m) { client.assert(m.stockAfter === m.stockBefore + m.quantityChange); }); }); %}
+
+### 19. CONC-03: A orders with an Idempotency-Key (fresh product id keeps the key unique per run), stock 10 -> 9
+POST {{base}}/api/orders
+Authorization: Bearer {{c8CustomerAToken}}
+Content-Type: application/json
+Idempotency-Key: c8-demo-{{c8ProductId}}
+
+{"recipientName":"Nguyễn Văn Khách","recipientPhone":"0901234567","shippingAddress":"Số 1 Đại học Quốc gia Hà Nội","items":[{"productId":{{c8ProductId}},"quantity":1}]}
+
+> {% client.test("first request creates the order", function() { client.assert(response.status === 201); client.global.set("c8IdemOrderId", response.body.id); }); %}
+
+### 20. CONC-03: client timed out and retries with the SAME key: old order, 200, no second sale
+POST {{base}}/api/orders
+Authorization: Bearer {{c8CustomerAToken}}
+Content-Type: application/json
+Idempotency-Key: c8-demo-{{c8ProductId}}
+
+{"recipientName":"Nguyễn Văn Khách","recipientPhone":"0901234567","shippingAddress":"Số 1 Đại học Quốc gia Hà Nội","items":[{"productId":{{c8ProductId}},"quantity":1}]}
+
+> {% client.test("retry replays the same order", function() { client.assert(response.status === 200); client.assert(response.headers.valueOf("Idempotent-Replayed") === "true"); client.assert(String(response.body.id) === String(client.global.get("c8IdemOrderId"))); }); %}
+
+### 21. CONC-03: stock decreased only once (10 -> 9)
+GET {{base}}/api/products/{{c8ProductId}}
+
+> {% client.test("stock 9 after order + retry", function() { client.assert(response.status === 200); client.assert(response.body.stockQuantity === 9); }); %}
+
+### 22. CONC-03: same key with a different body is rejected: 422
+POST {{base}}/api/orders
+Authorization: Bearer {{c8CustomerAToken}}
+Content-Type: application/json
+Idempotency-Key: c8-demo-{{c8ProductId}}
+
+{"recipientName":"Nguyễn Văn Khách","recipientPhone":"0901234567","shippingAddress":"Số 1 Đại học Quốc gia Hà Nội","items":[{"productId":{{c8ProductId}},"quantity":3}]}
+
+> {% client.test("key reuse rejected", function() { client.assert(response.status === 422); client.assert(response.body.code === "IDEMPOTENCY_KEY_REUSED"); }); %}
