@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `hotspot` | `soak`.
+   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -78,11 +78,16 @@ Sau mỗi pha runner đọc MySQL và ghi vào `metadata.json` + `REPORT.md`:
   `lock_conflict` (409 CONCURRENT_CHANGE), `server_error …`; timeout giữ thông báo của Locust.
   Có request thất bại thì Locust trả exit code 1.
 
-Mọi kịch bản (stress/hotspot/soak) còn ghi `{pha}_resources.csv` mỗi 2 giây: CPU% và RSS của
+Mọi kịch bản (stress/hotspot/soak/retry) còn ghi `{pha}_resources.csv` mỗi 2 giây: CPU% và RSS của
 API (java), mysqld, Locust và CPU toàn máy (CPU% một process có thể > 100% trên nhiều lõi).
 Chưa có số liệu connection pool Hikari; cần actuator/metrics (OBS-01).
 
 `SCENARIO = 'soak'` chạy workload 60/15/10/10/5 với 300 user trong 30 phút (`soak_300`).
+
+`SCENARIO = 'retry'` (CONC-03): mỗi đơn gửi xong lại gửi lần 2 với cùng `Idempotency-Key`, giả lập client
+timeout rồi gửi lại; 50 user mua chung 1 SKU. Pha `retry_nokey_50` không gửi header (mốc trước cải tiến,
+giống `main`: kỳ vọng ~2 đơn/key), pha `retry_key_50` gửi header (kỳ vọng 1 đơn/key). REPORT.md có thêm
+bảng "Gửi lại cùng Idempotency-Key". Từ CONC-03, `stress` và `hotspot` cũng gửi một key mới cho mỗi đơn.
 
 **Commit minh chứng:** `.gitignore` có `*.log`, nên `api.log` và `*_locust.log` phải thêm bằng
 `git add -f performance/results/<run>/*.log`; nếu không, thư mục results sẽ thiếu log.

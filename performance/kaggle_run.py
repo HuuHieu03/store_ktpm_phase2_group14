@@ -53,11 +53,21 @@ DEFAULT_HOT_STOCK = 1_000_000
 SOAK_PHASES = (
     ("soak_300", 300, 1800),
 )
+# CONC-03 / L5: every order is followed by a second request with the same Idempotency-Key.
+# "nokey" sends no header, i.e. the behaviour of main / of a client that ignores the ADR: the baseline.
+RETRY_PHASES = (
+    ("retry_nokey_50", 50, 90),
+    ("retry_key_50", 50, 90),
+)
+RETRY_FIRST_NAME = "POST /api/orders (first)"
 SCENARIOS = {
     "stress": {"locustfile": "performance/locustfile.py", "phases": PHASES},
     "hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": HOTSPOT_PHASES},
     "soak": {"locustfile": "performance/locustfile.py", "phases": SOAK_PHASES},
+    "retry": {"locustfile": "performance/locustfile_retry.py", "phases": RETRY_PHASES},
 }
+# Scenarios where every user buys one shared SKU, so stock integrity can be checked per phase.
+SHARED_SKU_SCENARIOS = ("hotspot", "retry")
 INNODB_STATUS = ("Innodb_row_lock_waits", "Innodb_row_lock_time", "Innodb_row_lock_time_max")
 INNODB_METRICS = ("lock_deadlocks", "lock_timeouts")
 
@@ -235,11 +245,17 @@ def innodb_delta(before, after):
     return delta
 
 
-def locust_successes(run_dir, phase):
+def locust_successes(run_dir, phase, name=None):
+    """Successful requests of the phase: all of them, or only those with Locust name `name`."""
     with (run_dir / f"{phase}_stats.csv").open(encoding="utf-8-sig", newline="") as stream:
-        aggregate = next(row for row in csv.DictReader(stream)
-                         if row.get("Name", "").lower().startswith("aggregat"))
-    return int(float(aggregate["Request Count"])) - int(float(aggregate["Failure Count"]))
+        rows = list(csv.DictReader(stream))
+    if name is None:
+        row = next(row for row in rows if row.get("Name", "").lower().startswith("aggregat"))
+    else:
+        row = next((row for row in rows if row.get("Name") == name), None)
+        if row is None:
+            return 0
+    return int(float(row["Request Count"])) - int(float(row["Failure Count"]))
 
 
 def wait_for_orders_to_settle(product_id, stable_polls=3, timeout=120):
@@ -277,6 +293,19 @@ def hot_product_integrity(product_id, initial_stock, locust_success, settle_seco
     return {"initial_stock": initial_stock, "sold": sold, "orders_created": orders,
             "stock_after": stock_after, "movements_sum": movements_sum,
             "locust_201": locust_success, "settle_seconds": settle_seconds, "ok": ok}
+
+
+def retry_integrity(stock_integrity, first_ok, users):
+    """Each successful first request is one key; with idempotency the database holds one order per key.
+
+    A first request still in flight when Locust stops can commit without being counted, so at most
+    `users` extra orders are tolerated. Without idempotency every retry adds an order (about 2x).
+    """
+    orders = stock_integrity["orders_created"]
+    extra = orders - first_ok
+    return {"keys_ok": first_ok, "orders_created": orders, "extra_orders": extra,
+            "orders_per_key": round(orders / first_ok, 3) if first_ok else None,
+            "ok": 0 <= extra <= users and stock_integrity["ok"]}
 
 
 class ResourceSampler(threading.Thread):
@@ -363,7 +392,7 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
         initial_stock = HOT_STOCK.get(phase, DEFAULT_HOT_STOCK)
         try:
             fixtures = prepare_fixtures(users, fixture_pool, admin_token, public_product_ids)
-            if scenario == "hotspot":
+            if scenario in SHARED_SKU_SCENARIOS:
                 hot_product_id = prepare_hot_product(phase, initial_stock, admin_token)
                 fixtures = [{**fixture, "product_id": hot_product_id} for fixture in fixtures]
         except Exception as exc:
@@ -385,6 +414,8 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
                 json.dump(fixtures, fixture_file)
                 fixture_path = Path(fixture_file.name)
             env = {**os.environ, "LOAD_FIXTURES_PATH": str(fixture_path)}
+            if scenario == "retry":
+                env["LOAD_SEND_IDEMPOTENCY_KEY"] = "0" if "nokey" in phase else "1"
             with (run_dir / f"{phase}_locust.log").open("w", encoding="utf-8") as log:
                 locust = subprocess.Popen(command, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)
                 sampler = start_sampler(run_dir, phase, {"api": api_process.pid, "locust": locust.pid},
@@ -407,6 +438,9 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
             phase_metadata["hot_product_id"] = hot_product_id
             phase_metadata["integrity"] = hot_product_integrity(
                 hot_product_id, initial_stock, locust_successes(run_dir, phase), settle_seconds)
+            if scenario == "retry":
+                phase_metadata["idempotency"] = retry_integrity(
+                    phase_metadata["integrity"], locust_successes(run_dir, phase, RETRY_FIRST_NAME), users)
         phase_metadata["innodb"] = innodb_delta(innodb_before, innodb_counters())
         metadata["phases"][phase] = phase_metadata
         (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
