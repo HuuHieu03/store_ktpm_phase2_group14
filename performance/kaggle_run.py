@@ -72,6 +72,17 @@ INNODB_STATUS = ("Innodb_row_lock_waits", "Innodb_row_lock_time", "Innodb_row_lo
 INNODB_METRICS = ("lock_deadlocks", "lock_timeouts")
 
 
+BUSINESS_TABLES = ("users", "products", "orders", "order_items", "cart_items", "inventory_movements",
+                   "idempotency_keys")
+MIGRATIONS = REPO / "src/main/resources/db/migration"
+
+
+def expected_flyway_versions():
+    """Versions of the checked-out migrations, e.g. "1,2,3", so a new migration needs no runner change."""
+    versions = sorted(int(path.name[1:].split("__", 1)[0]) for path in MIGRATIONS.glob("V*__*.sql"))
+    return ",".join(str(version) for version in versions)
+
+
 def run(command, **kwargs):
     print("Running:", " ".join(str(part) for part in command), flush=True)
     return subprocess.run(command, check=True, cwd=REPO, **kwargs)
@@ -151,13 +162,13 @@ def start_api(run_dir, database_password):
             raise RuntimeError(f"API not ready after 180 seconds; inspect {run_dir / 'api.log'}")
         versions = mysql("SELECT GROUP_CONCAT(version ORDER BY installed_rank) "
                          "FROM single_store_team.flyway_schema_history WHERE success=1")
-        if versions != "1,2":
-            raise RuntimeError(f"Unexpected Flyway versions: {versions}")
+        if versions != expected_flyway_versions():
+            raise RuntimeError(f"Unexpected Flyway versions: {versions}, expected {expected_flyway_versions()}")
         tables = int(mysql("SELECT COUNT(*) FROM information_schema.tables "
                            "WHERE table_schema='single_store_team' AND table_name IN "
-                           "('users','products','orders','order_items','cart_items','inventory_movements')"))
-        if tables != 6:
-            raise RuntimeError(f"Expected six business tables, got {tables}")
+                           f"({','.join(repr(name) for name in BUSINESS_TABLES)})"))
+        if tables != len(BUSINESS_TABLES):
+            raise RuntimeError(f"Expected {len(BUSINESS_TABLES)} business tables, got {tables}")
         return process, api_log, admin_email, admin_password
     except Exception:
         process.terminate()
