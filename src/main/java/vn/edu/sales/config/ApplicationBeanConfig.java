@@ -39,8 +39,9 @@ public class ApplicationBeanConfig {
     }
 
     @Bean
-    AuthService authService(UserRepository users, PasswordHasher passwords, TokenProvider tokens) {
-        return new AuthService(users, passwords, tokens);
+    AuthService authService(UserRepository users, PasswordHasher passwords,
+                            TokenProvider tokens, TokenRevocationPort tokenRevocation) {
+        return new AuthService(users, passwords, tokens, tokenRevocation);
     }
 
     @Bean
@@ -51,7 +52,8 @@ public class ApplicationBeanConfig {
 
     @Bean
     PasswordChangeService passwordChangeService(UserRepository users, PasswordHasher passwords,
-                                                TransactionRunner transactions) {
-        return new PasswordChangeService(users, passwords, transactions);
+                                                TransactionRunner transactions,
+                                                TokenRevocationPort tokenRevocation) {
+        return new PasswordChangeService(users, passwords, transactions, tokenRevocation);
     }
 }

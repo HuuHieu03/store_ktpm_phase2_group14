@@ -33,12 +33,18 @@ server:
 app:
   jwt:
     secret: ${JWT_SECRET:c2luZ2xlLXN0b3JlLXNlcnZpY2UtbG9jYWwtb25seS1zZWNyZXQtMjAyNi1jaGFuZ2UtbWU=}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
   seed:
     enabled: true
+  security:
+    expose-dev-tools: ${EXPOSE_DEV_TOOLS:true}
   auth-bulkhead:
     max-concurrent: ${AUTH_BULKHEAD_MAX_CONCURRENT:3}
     acquire-timeout: ${AUTH_BULKHEAD_ACQUIRE_TIMEOUT:2s}
+  auth-rate-limit:
+    enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
+    max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:20}
+    window: ${AUTH_RATE_LIMIT_WINDOW:1m}
 
 springdoc:
   swagger-ui:

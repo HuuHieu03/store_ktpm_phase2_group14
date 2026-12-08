@@ -1,6 +1,7 @@
 package vn.edu.sales.application.services;
 
 import vn.edu.sales.application.port.out.PasswordHasher;
+import vn.edu.sales.application.port.out.TokenRevocationPort;
 import vn.edu.sales.application.port.out.TransactionRunner;
 import vn.edu.sales.application.port.out.UserRepository;
 import vn.edu.sales.domain.exception.InvalidCredentialsException;
@@ -13,9 +14,18 @@ public class PasswordChangeService {
     private final UserRepository users;
     private final PasswordHasher passwords;
     private final TransactionRunner transactions;
+    private final TokenRevocationPort tokenRevocation;
 
     public PasswordChangeService(UserRepository users, PasswordHasher passwords, TransactionRunner transactions) {
-        this.users = users; this.passwords = passwords; this.transactions = transactions;
+        this(users, passwords, transactions, null);
+    }
+
+    public PasswordChangeService(UserRepository users, PasswordHasher passwords,
+                                 TransactionRunner transactions, TokenRevocationPort tokenRevocation) {
+        this.users = users;
+        this.passwords = passwords;
+        this.transactions = transactions;
+        this.tokenRevocation = tokenRevocation;
     }
 
     public void change(String email, String currentPassword, String newPassword) {
@@ -32,6 +42,9 @@ public class PasswordChangeService {
             if (passwords.matches(newPassword, user.passwordHash()))
                 throw new IllegalArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại");
             users.updatePassword(user.id(), passwords.hash(newPassword));
+            if (tokenRevocation != null) {
+                tokenRevocation.revokeAllForUser(user.email());
+            }
             return null;
         });
     }
