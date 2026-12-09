@@ -47,6 +47,13 @@ app:
   auth-bulkhead:
     max-concurrent: ${AUTH_BULKHEAD_MAX_CONCURRENT:3}
     acquire-timeout: ${AUTH_BULKHEAD_ACQUIRE_TIMEOUT:2s}
+  order:
+    # Whole order transaction (POST /api/orders, POST /api/cart/checkout). Past it: rollback + 503 Retry-After.
+    placement-timeout: ${ORDER_PLACEMENT_TIMEOUT:10s}
+  idempotency:
+    # How long an Idempotency-Key is remembered; a retry after this creates a new order.
+    retention: ${IDEMPOTENCY_RETENTION:24h}
+    cleanup-interval: ${IDEMPOTENCY_CLEANUP_INTERVAL:PT1H}
   auth-rate-limit:
     enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
     max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:20}

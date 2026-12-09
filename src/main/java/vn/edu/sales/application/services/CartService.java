@@ -50,15 +50,33 @@ public class CartService {
     public void clear(String email) { carts.clear(customerId(email)); }
 
     public Order checkout(String email, String recipientName, String recipientPhone, String shippingAddress) {
-        return transactions.execute(() -> {
-            Long userId = customerId(email);
-            List<CartStore.Line> lines = carts.findByUserForUpdate(userId);
-            if (lines.isEmpty()) throw new BusinessConflictException("Giỏ hàng trống");
-            Order order = orders.create(email, recipientName, recipientPhone, shippingAddress,
-                    lines.stream().map(line -> new OrderService.CreateLine(line.productId(), line.quantity())).toList());
-            carts.clear(userId);
-            return order;
-        });
+        return checkout(email, null, recipientName, recipientPhone, shippingAddress).order();
+    }
+
+    /** Turns the cart into a PENDING order; a retry with the same Idempotency-Key returns that order. */
+    public OrderService.Placement checkout(String email, String idempotencyKey, String recipientName,
+                                           String recipientPhone, String shippingAddress) {
+        String key = IdempotencyKeys.normalize(idempotencyKey);
+        String hash = key == null ? null
+                : IdempotencyKeys.fingerprint("CHECKOUT", recipientName, recipientPhone, shippingAddress);
+        try {
+            Order order = transactions.execute(orders.placementTimeout(), () -> {
+                Long userId = customerId(email);
+                // Claim BEFORE locking the cart. A duplicate that waited on the cart lock instead would find
+                // the cart already emptied by the first request and answer "Giỏ hàng trống".
+                orders.claimKey(userId, key, hash);
+                List<CartStore.Line> lines = carts.findByUserForUpdate(userId);
+                if (lines.isEmpty()) throw new BusinessConflictException("Giỏ hàng trống");
+                Order created = orders.create(email, recipientName, recipientPhone, shippingAddress,
+                        lines.stream().map(line -> new OrderService.CreateLine(line.productId(), line.quantity())).toList());
+                orders.attachKey(userId, key, created.id());
+                carts.clear(userId);
+                return created;
+            });
+            return new OrderService.Placement(order, false);
+        } catch (DuplicateRequestException duplicate) {
+            return orders.replay(duplicate);
+        }
     }
 
     private Long customerId(String email) {

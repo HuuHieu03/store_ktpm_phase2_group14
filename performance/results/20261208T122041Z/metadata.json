@@ -1,0 +1,73 @@
+{
+  "started_at_utc": "2026-12-08T12:22:50.354714+00:00",
+  "environment": "Kaggle CPU Notebook",
+  "scenario": "retry",
+  "git_commit": "9285df2cba877a19304c60b6066afd123437ac73",
+  "cpu_count": 4,
+  "memory_gb": 31.35,
+  "java_version": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "mysql_version": "8.0.46-0ubuntu0.24.04.6",
+  "locust_version": "locust 2.32.1 from /usr/local/lib/python3.13/dist-packages/locust (Python 3.13.18)",
+  "phases": {
+    "retry_nokey_50": {
+      "users": 50,
+      "duration_seconds": 90,
+      "exit_code": 1,
+      "hot_product_id": 53,
+      "integrity": {
+        "initial_stock": 1000000,
+        "sold": 3862,
+        "orders_created": 3862,
+        "stock_after": 996138,
+        "movements_sum": 996138,
+        "locust_201": 1918,
+        "settle_seconds": 4.1,
+        "ok": true
+      },
+      "idempotency": {
+        "keys_ok": 1918,
+        "orders_created": 3862,
+        "extra_orders": 1944,
+        "orders_per_key": 2.014,
+        "ok": false
+      },
+      "innodb": {
+        "Innodb_row_lock_time": 763372,
+        "Innodb_row_lock_waits": 3855,
+        "lock_deadlocks": 0,
+        "lock_timeouts": 0,
+        "Innodb_row_lock_time_max_cumulative": 331
+      }
+    },
+    "retry_key_50": {
+      "users": 50,
+      "duration_seconds": 90,
+      "exit_code": 0,
+      "hot_product_id": 54,
+      "integrity": {
+        "initial_stock": 1000000,
+        "sold": 3532,
+        "orders_created": 3532,
+        "stock_after": 996468,
+        "movements_sum": 996468,
+        "locust_201": 7012,
+        "settle_seconds": 3.0,
+        "ok": true
+      },
+      "idempotency": {
+        "keys_ok": 3507,
+        "orders_created": 3532,
+        "extra_orders": 25,
+        "orders_per_key": 1.007,
+        "ok": true
+      },
+      "innodb": {
+        "Innodb_row_lock_time": 468770,
+        "Innodb_row_lock_waits": 3405,
+        "lock_deadlocks": 0,
+        "lock_timeouts": 0,
+        "Innodb_row_lock_time_max_cumulative": 388
+      }
+    }
+  }
+}

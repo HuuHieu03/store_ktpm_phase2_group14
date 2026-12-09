@@ -23,6 +23,13 @@ SCENARIO_NOTES = {
     "soak": [
         "- Kịch bản soak: cùng workload 60/15/10/10/5 như stress, giữ tải cố định trong thời gian dài.",
     ],
+    "retry": [
+        "- Kịch bản retry (CONC-03): mỗi đơn gửi xong lại gửi lần 2 với cùng Idempotency-Key, "
+        "giả lập client timeout rồi gửi lại. Mọi người dùng ảo cùng mua 1 SKU, think time 0,5–1,5 s.",
+        "- Pha `retry_nokey_*` không gửi header (hành vi của `main`): mỗi lần gửi lại thành đơn thứ 2, "
+        "Locust ghi lỗi `duplicate_order`. Pha `retry_key_*` gửi header: lần 2 phải là 200 + "
+        "`Idempotent-Replayed`.",
+    ],
 }
 
 
@@ -118,6 +125,23 @@ def build_report(run_dir):
             lines.append(f"| {phase} | {row['initial_stock']} | {row['sold']} | {row['orders_created']} | "
                          f"{row['locust_201']} | {row['stock_after']} | {row['movements_sum']} | "
                          f"{'OK' if row['ok'] else 'FAIL'} |")
+    idempotency = [(phase, config["idempotency"]) for phase, config in metadata["phases"].items()
+                   if config.get("idempotency")]
+    if idempotency:
+        lines += [
+            "",
+            "## Gửi lại cùng Idempotency-Key",
+            "",
+            "`Key OK` = số request lần đầu thành công (mỗi request một key). Đúng khi số đơn trong DB "
+            "bằng số key; cho phép dư tối đa bằng số user vì request đang chạy lúc Locust dừng vẫn có "
+            "thể commit. Pha `nokey` là mốc trước cải tiến nên kỳ vọng ~2 đơn/key.",
+            "",
+            "| Pha | Key OK | Đơn DB | Đơn dư | Đơn/key | Một đơn mỗi key |",
+            "|---|---:|---:|---:|---:|---|",
+        ]
+        for phase, row in idempotency:
+            lines.append(f"| {phase} | {row['keys_ok']} | {row['orders_created']} | {row['extra_orders']} | "
+                         f"{row['orders_per_key']} | {'OK' if row['ok'] else 'KHÔNG'} |")
     locks = [(phase, config["innodb"]) for phase, config in metadata["phases"].items()
              if config.get("innodb")]
     if locks:

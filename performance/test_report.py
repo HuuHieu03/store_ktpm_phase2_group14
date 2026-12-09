@@ -74,6 +74,36 @@ class ReportTest(unittest.TestCase):
             self.assertIn("| hotspot_10 | 42 | 1234 | 0 | 0 |", report)
             self.assertNotIn("60% danh sách sản phẩm", report)
 
+    def test_retry_report_compares_orders_with_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            stock_ok = {"initial_stock": 1_000_000, "sold": 0, "orders_created": 0, "locust_201": 0,
+                        "stock_after": 0, "movements_sum": 0, "ok": True}
+            phases = {}
+            # Same shape as kaggle_run.retry_integrity (that module only imports inside Kaggle).
+            for phase, orders, per_key, ok in (("retry_nokey_50", 800, 2.0, False), ("retry_key_50", 403, 1.008, True)):
+                phases[phase] = {"users": 50, "duration_seconds": 90, "exit_code": 1,
+                                 "integrity": {**stock_ok, "orders_created": orders},
+                                 "idempotency": {"keys_ok": 400, "orders_created": orders,
+                                                 "extra_orders": orders - 400, "orders_per_key": per_key, "ok": ok}}
+                with (run_dir / f"{phase}_stats.csv").open("w", encoding="utf-8", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=[
+                        "Name", "Request Count", "Failure Count", "Requests/s", "50%", "95%", "99%",
+                    ])
+                    writer.writeheader()
+                    writer.writerow({"Name": "Aggregated", "Request Count": 800, "Failure Count": 0,
+                                     "Requests/s": 9, "50%": 30, "95%": 80, "99%": 120})
+            (run_dir / "metadata.json").write_text(json.dumps({
+                "started_at_utc": "2026-12-08T00:00:00+00:00", "git_commit": "retry-sha",
+                "environment": "test fixture", "scenario": "retry", "cpu_count": 4,
+                "memory_gb": 30, "java_version": "21", "mysql_version": "8.0",
+                "locust_version": "2.32.1", "phases": phases}), encoding="utf-8")
+            build_report(run_dir)
+            report = (run_dir / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("## Gửi lại cùng Idempotency-Key", report)
+            self.assertIn("| retry_nokey_50 | 400 | 800 | 400 | 2.0 | KHÔNG |", report)
+            self.assertIn("| retry_key_50 | 400 | 403 | 3 | 1.008 | OK |", report)
+
     def test_declared_phase_without_csv_is_not_silently_omitted(self):
         with tempfile.TemporaryDirectory() as directory:
             run_dir = Path(directory)

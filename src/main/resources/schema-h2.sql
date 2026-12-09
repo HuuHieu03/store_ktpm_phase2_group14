@@ -28,3 +28,15 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
     CHECK (quantity_change <> 0 AND stock_before >= 0 AND stock_after >= 0
         AND stock_after = stock_before + quantity_change)
 );
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    user_id BIGINT NOT NULL,
+    idem_key VARCHAR(64) NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+    order_id BIGINT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, idem_key),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created_at ON idempotency_keys(created_at);

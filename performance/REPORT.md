@@ -176,3 +176,20 @@ Theo [stress_500_resources.csv](results/20261126T181318Z/stress_500_resources.cs
 1. **Bảo vệ thành công 90% luồng mua sắm mà không đánh đổi bảo mật:** Giữ nguyên **BCrypt `strength = 10`**, độ trễ `p95` của các API xem sản phẩm và đặt/xem đơn ở mức 500 users giảm **88–95%** (xuống còn **27–77 ms**), `p50` toàn hệ thống giảm **30 lần** (180 ms → **6 ms**), **0% lỗi** trên toàn bộ **84.160 requests**.
 2. **Xác nhận HikariCP mặc định (10 kết nối) không phải nút thắt:** `POST /api/orders` đạt `p95 = 77 ms`, `GET /api/orders/me` đạt `p95 = 64 ms`, CPU MySQL chỉ 15.4% — nút thắt duy nhất còn lại là CPU của BCrypt (~22 login/s ở 10% tải giả lập).
 3. **Đạt trần vật lý trên cấu hình 4 vCPU:** Với think time `between(1, 3)` giây, 500 user có trần lý thuyết ~237 RPS; hệ thống đã đạt **226.26 RPS** (~95% peak CPU). Để mở rộng vượt ngưỡng này trong production, hướng tiếp theo là **Scale-out nhiều instance** kết hợp **Redis** (đồng bộ cache sản phẩm giữa các node) hoặc dùng **Refresh Token** để giảm tần suất chạy BCrypt.
+
+---
+
+## PHẦN 6: Gửi lại cùng Idempotency-Key — CONC-03 / L5
+
+Runner `LOAD_SCENARIO=retry`, commit `9285df2` ([20261208T122041Z](results/20261208T122041Z/REPORT.md)), Kaggle CPU 4 luồng, MySQL 8.0.46, một lượt đo. Mỗi user đặt 1 đơn rồi gửi lại đúng request đó (giả lập client timeout sau khi server đã commit); 50 user cùng mua 1 SKU, mỗi pha 90 s.
+
+| Pha | Gửi đầu OK | Đơn DB | Đơn/key | Gửi lại thành đơn thứ 2 | p95 gửi đầu | p95 gửi lại | Toàn vẹn kho | Deadlock |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: |
+| `retry_nokey_50` (không header, như `main`) | 1.918 | 3.862 | 2,014 | 1.903 (100%) | 810 ms | 810 ms | OK | 0 |
+| `retry_key_50` (có `Idempotency-Key`) | 3.507 | 3.532 | 1,007 | **0** | 320 ms | 160 ms | OK | 0 |
+
+**Kết luận:**
+- Thiếu key thì mọi lần gửi lại đều thành đơn trùng và trừ kho hai lần. Có key thì 0 đơn trùng; 25 đơn chênh là request lần đầu còn chạy lúc Locust dừng.
+- Lần gửi lại chỉ đọc bảng `idempotency_keys` (p50 9 ms), không chiếm khoá dòng SKU nóng. Vì vậy cùng 90 s phục vụ được 3.507 đơn thật thay vì 1.918.
+- Tổng số đơn/s trên dòng nóng không đổi đáng kể (42,9 → 39,2), vẫn trong trần ~40–48 đơn/s của PHẦN 4. Thiết kế và đánh đổi xem [ADR CONC-03](../worklogs/2026-12-08_sonha_db_adr-idempotency-key.md).
+

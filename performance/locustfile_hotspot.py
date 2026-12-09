@@ -8,6 +8,7 @@ lock conflicts, out-of-stock rejections and server errors separately.
 import itertools
 import json
 import os
+import uuid
 from pathlib import Path
 
 from locust import HttpUser, constant, task
@@ -53,8 +54,10 @@ class HotspotBuyer(HttpUser):
             "shippingAddress": "1 Đường kiểm thử, Hà Nội",
             "items": [{"productId": self.hot_product_id, "quantity": 1}],
         }
+        # One fresh Idempotency-Key per order, as the ADR asks of every client (older builds ignore it).
         with self.client.post("/api/orders", json=body, timeout=30,
-                              headers={"Authorization": f"Bearer {self.token}"},
+                              headers={"Authorization": f"Bearer {self.token}",
+                                       "Idempotency-Key": str(uuid.uuid4())},
                               name="POST /api/orders (hotspot)", catch_response=True) as response:
             # Status 0 means timeout/connection error: keep Locust's own exception message.
             if response.status_code not in (0, 201):

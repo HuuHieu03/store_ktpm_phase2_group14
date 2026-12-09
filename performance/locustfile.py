@@ -4,6 +4,7 @@ import itertools
 import json
 import os
 import random
+import uuid
 from pathlib import Path
 
 from locust import HttpUser, between, task
@@ -65,7 +66,9 @@ class StoreCustomer(HttpUser):
             "shippingAddress": "1 Đường kiểm thử, Hà Nội",
             "items": [{"productId": self.own_product_id, "quantity": 1}],
         }
-        with self.client.post("/api/orders", json=body, headers=self.auth_headers(),
+        # One fresh Idempotency-Key per order, as the ADR asks of every client (older builds ignore it).
+        headers = {**self.auth_headers(), "Idempotency-Key": str(uuid.uuid4())}
+        with self.client.post("/api/orders", json=body, headers=headers,
                               name="POST /api/orders", catch_response=True) as response:
             if response.status_code != 201:
                 response.failure(f"create order returned {response.status_code}: {response.text[:200]}")
