@@ -143,7 +143,12 @@ def start_api(run_dir, database_password):
            "SPRING_JPA_HIBERNATE_DDL_AUTO": "validate",
            "BOOTSTRAP_ADMIN_EMAIL": admin_email,
            "BOOTSTRAP_ADMIN_PASSWORD": admin_password,
-           "JWT_SECRET": jwt_secret}
+           "JWT_SECRET": jwt_secret,
+           # The runner registers/logs in hundreds of users from 127.0.0.1, which the per-IP auth rate
+           # limit (20/min) would reject, and reuses tokens across phases longer than the 15-minute JWT
+           # default. Both are security controls tested elsewhere, not what this benchmark measures.
+           "AUTH_RATE_LIMIT_ENABLED": "false",
+           "JWT_EXPIRATION_MS": "86400000"}
     api_log = (run_dir / "api.log").open("w", encoding="utf-8")
     process = subprocess.Popen([str(Path(os.environ["JAVA_HOME"]) / "bin/java"), "-jar", str(jars[0])],
                                cwd=REPO, env=env, stdout=api_log, stderr=subprocess.STDOUT)
