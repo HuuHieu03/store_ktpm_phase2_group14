@@ -27,7 +27,7 @@ tags:
 # ADR CONC-03: Đặt hàng idempotent bằng `Idempotency-Key`, giới hạn thời gian transaction đặt hàng
 
 **Trạng thái quyết định:** Chấp nhận. Đã kiểm trên H2 (test tự động) và MySQL 8.4 (chạy tay, mục 5).
-**Còn thiếu:** số đo Kaggle trước/sau (mục 6).
+**Còn thiếu:** số đo Kaggle `hotspot` và `stress` (mục 6.2). Kịch bản `retry` đã đo: 2,014 → 1,007 đơn/key (mục 6.1).
 
 ## 1. Tóm tắt nhanh
 
@@ -168,18 +168,46 @@ H2 không huỷ được lúc đang chờ khoá dòng, nên trong test lỗi 503
 | `lock_deadlocks`, `lock_timeouts` của InnoDB | 0, 0 |
 | SQL dọn key (`TIMESTAMPADD`) | Xoá đúng 1 dòng quá hạn |
 
-## 6. Đo trên Kaggle (chưa chạy)
+## 6. Đo trên Kaggle
 
 - Kịch bản mới `LOAD_SCENARIO=retry` (`performance/locustfile_retry.py`): mỗi đơn gửi xong lại gửi lần 2
-  với cùng key, mọi user mua chung 1 SKU.
-  - Pha `retry_nokey_50` không gửi header, tức hành vi của `main`: kỳ vọng ~2 đơn/key.
-  - Pha `retry_key_50`: kỳ vọng 1 đơn/key.
-  - Runner ghi thêm mục "Gửi lại cùng Idempotency-Key" vào REPORT.md.
+  với cùng key, mọi user mua chung 1 SKU, think time 0,5–1,5 s.
+  - Pha `retry_nokey_50` không gửi header, tức hành vi của `main`.
+  - Pha `retry_key_50` gửi header.
 - `hotspot` và `stress` nay gửi key cho mọi đơn. So với lần đo gần nhất của `main` để xem tốn thêm bao
   nhiêu.
 
+### 6.1 retry — commit `9285df2`, [20261208T122041Z](../performance/results/20261208T122041Z/REPORT.md)
+
+Kaggle CPU 4 luồng, MySQL 8.0.46, 50 user, mỗi pha 90 s, một lượt đo.
+
+| Chỉ số | `retry_nokey_50` (như `main`) | `retry_key_50` (L5) |
+|---|---:|---:|
+| Lần gửi đầu thành công (= số key) | 1.918 | 3.507 |
+| Đơn trong DB | 3.862 | 3.532 |
+| **Đơn/key** | **2,014** | **1,007** |
+| Lần gửi lại tạo đơn thứ 2 (`duplicate_order`) | 1.903 / 1.903 (100%) | **0 / 3.505** |
+| p50 / p95 lần gửi đầu | 610 / 810 ms | 170 / 320 ms |
+| p50 / p95 lần gửi lại | 620 / 810 ms | 9 / 160 ms (trả lại đơn cũ) |
+| Toàn vẹn tồn kho (tồn đầu − đã bán = tồn cuối = tổng movements) | OK | OK |
+| Deadlock / lock timeout InnoDB | 0 / 0 | 0 / 0 |
+| 503 `SERVICE_BUSY` | 0 | 0 |
+
+- **Không có key, mỗi lần gửi lại đều thành đơn thứ hai, có trừ kho thật** (2,014 đơn/key). Đây là lỗi
+  mà L5 nhắm tới, nay đã đo được trên MySQL thật.
+- **Có key, không lần gửi lại nào tạo đơn mới.** 25 đơn dư so với số key là request lần đầu còn đang
+  chạy khi Locust dừng (≤ 50 user), không phải đơn trùng: mọi lần gửi lại đều nhận 200
+  `Idempotent-Replayed`.
+- **Lợi ích phụ:** lần gửi lại chỉ đọc bảng key, không xếp hàng vào khoá dòng SKU nóng. Trong cùng 90 s,
+  số đơn thật phục vụ được tăng từ 1.918 lên 3.507, và p95 lần gửi đầu giảm từ 810 ms xuống 320 ms.
+  Khi không có key, một nửa sức chứa của dòng nóng bị phí vào đơn trùng.
+- **Giới hạn:** chỉ một lượt đo. Hai pha chạy nối tiếp trên cùng DB, pha sau có nhiều dữ liệu hơn.
+  Tổng số đơn/s trên dòng nóng ở hai pha gần nhau (42,9 và 39,2), khớp với trần ~40–48 đơn/s đã ghi ở
+  ADR CONC-01. Không suy ra rằng idempotency làm hệ thống nhanh hơn nói chung.
+
+### 6.2 hotspot, stress (chưa chạy)
+
 | Kịch bản | `main` | `feat/l5-idempotency` |
 |---|---|---|
-| retry: đơn/key | (pha nokey) | |
 | hotspot: đơn/s, p95 | | |
 | stress: p95 `POST /api/orders` | | |
