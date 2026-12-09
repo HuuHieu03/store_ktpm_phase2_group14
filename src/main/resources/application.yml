@@ -2,6 +2,12 @@ spring:
   application:
     name: single-store-service
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+
   datasource:
     url: "jdbc:h2:mem:single-store-team;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE"
     username: sa
@@ -33,9 +39,11 @@ server:
 app:
   jwt:
     secret: ${JWT_SECRET:c2luZ2xlLXN0b3JlLXNlcnZpY2UtbG9jYWwtb25seS1zZWNyZXQtMjAyNi1jaGFuZ2UtbWU=}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
   seed:
     enabled: true
+  security:
+    expose-dev-tools: ${EXPOSE_DEV_TOOLS:true}
   auth-bulkhead:
     max-concurrent: ${AUTH_BULKHEAD_MAX_CONCURRENT:3}
     acquire-timeout: ${AUTH_BULKHEAD_ACQUIRE_TIMEOUT:2s}
@@ -46,6 +54,13 @@ app:
     # How long an Idempotency-Key is remembered; a retry after this creates a new order.
     retention: ${IDEMPOTENCY_RETENTION:24h}
     cleanup-interval: ${IDEMPOTENCY_CLEANUP_INTERVAL:PT1H}
+  auth-rate-limit:
+    enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
+    max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:20}
+    window: ${AUTH_RATE_LIMIT_WINDOW:1m}
+  redis:
+    enabled: ${REDIS_ENABLED:false}
+  instance-id: ${INSTANCE_ID:local}
 
 springdoc:
   swagger-ui:

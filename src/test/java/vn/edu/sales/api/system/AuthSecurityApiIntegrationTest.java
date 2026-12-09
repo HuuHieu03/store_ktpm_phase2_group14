@@ -121,4 +121,30 @@ class AuthSecurityApiIntegrationTest extends MemberAApiTestSupport {
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void logoutAndPasswordChangeRevokeExistingTokens() throws Exception {
+        String token1 = registerCustomer();
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token1))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token1))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token1))
+                .andExpect(status().isUnauthorized());
+
+        String newPassword = "NewStrong@Password123";
+        String token2 = login(EMAIL, ORIGINAL);
+        mvc.perform(post("/api/users/me/password").header("Authorization", "Bearer " + token2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(Map.of("currentPassword", ORIGINAL, "newPassword", newPassword))))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token2))
+                .andExpect(status().isUnauthorized());
+
+        String token3 = login(EMAIL, newPassword);
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token3))
+                .andExpect(status().isOk());
+    }
 }

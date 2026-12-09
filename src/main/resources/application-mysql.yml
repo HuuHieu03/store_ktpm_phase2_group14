@@ -28,6 +28,18 @@ spring:
     console:
       enabled: false
 
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 app:
+  jwt:
+    secret: ${JWT_SECRET}
+  security:
+    expose-dev-tools: false
+  redis:
+    enabled: ${REDIS_ENABLED:false}
   seed:
     enabled: false

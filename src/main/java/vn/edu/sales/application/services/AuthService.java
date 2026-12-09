@@ -2,6 +2,7 @@ package vn.edu.sales.application.services;
 
 import vn.edu.sales.application.port.out.PasswordHasher;
 import vn.edu.sales.application.port.out.TokenProvider;
+import vn.edu.sales.application.port.out.TokenRevocationPort;
 import vn.edu.sales.application.port.out.UserRepository;
 import vn.edu.sales.domain.exception.BusinessConflictException;
 import vn.edu.sales.domain.exception.InvalidCredentialsException;
@@ -16,10 +17,30 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordHasher passwordHasher;
     private final TokenProvider tokenProvider;
+    private final TokenRevocationPort tokenRevocation;
+
     public AuthService(UserRepository userRepository, PasswordHasher passwordHasher, TokenProvider tokenProvider) {
+        this(userRepository, passwordHasher, tokenProvider, null);
+    }
+
+    public AuthService(UserRepository userRepository, PasswordHasher passwordHasher,
+                       TokenProvider tokenProvider, TokenRevocationPort tokenRevocation) {
         this.userRepository = userRepository;
         this.passwordHasher = passwordHasher;
         this.tokenProvider = tokenProvider;
+        this.tokenRevocation = tokenRevocation;
+    }
+
+    public void logout(String jti) {
+        if (tokenRevocation != null) {
+            tokenRevocation.revokeToken(jti);
+        }
+    }
+
+    public void logoutAll(String email) {
+        if (tokenRevocation != null && email != null) {
+            tokenRevocation.revokeAllForUser(email);
+        }
     }
 
     public AuthResult register(String fullName, String email, String rawPassword) {
