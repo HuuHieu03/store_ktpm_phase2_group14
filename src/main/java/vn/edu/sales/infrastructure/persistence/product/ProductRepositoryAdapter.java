@@ -1,34 +1,25 @@
 package vn.edu.sales.infrastructure.persistence.product;
 
-import org.springframework.stereotype.Repository;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.edu.sales.application.port.out.ProductPage;
 import vn.edu.sales.application.port.out.ProductRepository;
 import vn.edu.sales.domain.model.Product;
 import vn.edu.sales.domain.model.ProductStatus;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.time.Duration;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Repository
 public class ProductRepositoryAdapter implements ProductRepository {
     private final SpringDataProductRepository repository;
-    private final Cache<PageKey, ProductPage> pages;
-    private final Cache<DetailKey, Product> details;
-    private final AtomicLong pageGeneration = new AtomicLong();
-    private final ConcurrentMap<Long, AtomicLong> detailGenerations = new ConcurrentHashMap<>();
+    private final ProductCache cache;
 
     public ProductRepositoryAdapter(SpringDataProductRepository repository,
                                     Duration ttl,
@@ -36,22 +27,25 @@ public class ProductRepositoryAdapter implements ProductRepository {
         this(repository, ttl, Duration.ofSeconds(10), maximumSize);
     }
 
-    @Autowired
     public ProductRepositoryAdapter(SpringDataProductRepository repository,
-                                    @Value("${app.product-cache.ttl:30s}") Duration ttl,
-                                    @Value("${app.product-cache.page-ttl:10s}") Duration pageTtl,
-                                    @Value("${app.product-cache.maximum-size:1000}") long maximumSize) {
+                                    Duration ttl,
+                                    Duration pageTtl,
+                                    long maximumSize) {
+        this(repository, new CaffeineProductCache(ttl, pageTtl, maximumSize));
+    }
+
+    @Autowired
+    public ProductRepositoryAdapter(SpringDataProductRepository repository, ProductCache cache) {
         this.repository = repository;
-        this.pages = Caffeine.newBuilder().expireAfterWrite(pageTtl).maximumSize(maximumSize).recordStats().build();
-        this.details = Caffeine.newBuilder().expireAfterWrite(ttl).maximumSize(maximumSize).recordStats().build();
+        this.cache = cache;
     }
 
     public CacheStats pagesStats() {
-        return pages.stats();
+        return cache instanceof CaffeineProductCache caffeine ? caffeine.pagesStats() : CacheStats.empty();
     }
 
     public CacheStats detailsStats() {
-        return details.stats();
+        return cache instanceof CaffeineProductCache caffeine ? caffeine.detailsStats() : CacheStats.empty();
     }
 
     @Override
@@ -62,8 +56,8 @@ public class ProductRepositoryAdapter implements ProductRepository {
         );
         Product saved = toDomain(repository.saveAndFlush(entity));
         runAfterCommit(() -> {
-            invalidatePages();
-            invalidateDetail(saved.id());
+            cache.invalidatePages();
+            cache.invalidateDetail(saved.id());
         });
         return saved;
     }
@@ -79,8 +73,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
     public ProductPage searchActive(String query, int page, int size) {
         String normalized = query == null ? "" : query.trim();
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            PageKey key = new PageKey(pageGeneration.get(), normalized, page, size);
-            return pages.get(key, ignored -> loadPage(normalized, page, size));
+            return cache.getOrLoadPage(normalized, page, size, () -> loadPage(normalized, page, size));
         }
         return loadPage(normalized, page, size);
     }
@@ -94,9 +87,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
     @Override
     public Optional<Product> findById(Long id) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            long gen = detailGeneration(id);
-            return Optional.ofNullable(details.get(new DetailKey(gen, id),
-                    ignored -> repository.findById(id).map(this::toDomain).orElse(null)));
+            return cache.getOrLoadDetail(id, () -> repository.findById(id).map(this::toDomain));
         }
         return repository.findById(id).map(this::toDomain);
     }
@@ -119,9 +110,9 @@ public class ProductRepositoryAdapter implements ProductRepository {
         int remaining = repository.stockQuantityOf(productId);
         boolean depleted = remaining == 0;
         runAfterCommit(() -> {
-            invalidateDetail(productId);
+            cache.invalidateDetail(productId);
             if (depleted) {
-                invalidatePages();
+                cache.invalidatePages();
             }
         });
         return OptionalInt.of(remaining);
@@ -135,9 +126,9 @@ public class ProductRepositoryAdapter implements ProductRepository {
         int remaining = repository.stockQuantityOf(productId);
         boolean restockedFromZero = quantity > 0 && remaining == quantity;
         runAfterCommit(() -> {
-            invalidateDetail(productId);
+            cache.invalidateDetail(productId);
             if (restockedFromZero) {
-                invalidatePages();
+                cache.invalidatePages();
             }
         });
         return OptionalInt.of(remaining);
@@ -151,8 +142,8 @@ public class ProductRepositoryAdapter implements ProductRepository {
         List<Product> saved = repository.saveAll(entities).stream().map(this::toDomain).toList();
         List<Long> savedIds = saved.stream().map(Product::id).toList();
         runAfterCommit(() -> {
-            invalidatePages();
-            savedIds.forEach(this::invalidateDetail);
+            cache.invalidatePages();
+            savedIds.forEach(cache::invalidateDetail);
         });
         return saved;
     }
@@ -179,23 +170,4 @@ public class ProductRepositoryAdapter implements ProductRepository {
             action.run();
         }
     }
-
-    private void invalidatePages() {
-        pageGeneration.incrementAndGet();
-        pages.invalidateAll();
-    }
-
-    private long detailGeneration(Long productId) {
-        AtomicLong gen = detailGenerations.get(productId);
-        return gen == null ? 0L : gen.get();
-    }
-
-    private void invalidateDetail(Long productId) {
-        if (productId == null) return;
-        long newGen = detailGenerations.computeIfAbsent(productId, ignored -> new AtomicLong()).incrementAndGet();
-        details.invalidate(new DetailKey(newGen - 1, productId));
-    }
-
-    private record PageKey(long generation, String query, int page, int size) {}
-    private record DetailKey(long generation, Long id) {}
 }
