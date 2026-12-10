@@ -9,8 +9,6 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.sales.application.port.out.InventoryStore;
 import vn.edu.sales.application.services.InventoryService;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/api/admin/products/{productId}/inventory")
 public class InventoryController {
@@ -18,8 +16,11 @@ public class InventoryController {
     public InventoryController(InventoryService service) { this.service = service; }
 
     @GetMapping
-    public List<InventoryStore.Movement> movements(@PathVariable Long productId) {
-        return service.byProduct(productId);
+    public InventoryStore.MovementPage movements(
+            @PathVariable Long productId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return service.byProduct(productId, page, size);
     }
 
     @PostMapping("/adjustments")

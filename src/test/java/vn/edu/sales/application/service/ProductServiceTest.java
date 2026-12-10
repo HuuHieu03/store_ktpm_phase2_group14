@@ -148,48 +148,35 @@ class ProductServiceTest {
     }
 
     @Test
-    void updateAndPatchWithoutStockChangeDoNotRecordInventoryMovement() {
+    void updatePreservesStockAndIncrementsVersion() {
         InMemoryProductRepository repository = new InMemoryProductRepository();
         RecordingInventoryStore inventoryStore = new RecordingInventoryStore();
         ProductService service = service(repository, inventoryStore);
 
         Product product = service.create("admin@example.com", "SKU-UPD", "Initial", "Initial", new BigDecimal("100000"), 10);
+        assertThat(product.version()).isZero();
         assertThat(inventoryStore.all()).hasSize(1);
 
-        Product updated = service.update("admin@example.com", product.id(), "Updated Name", "Updated Desc", new BigDecimal("120000"), 10);
+        Product updated = service.update("admin@example.com", product.id(), "Updated Name", "Updated Desc",
+                new BigDecimal("120000"), product.version());
         assertThat(updated.name()).isEqualTo("Updated Name");
         assertThat(updated.stockQuantity()).isEqualTo(10);
-        assertThat(inventoryStore.all()).hasSize(1);
-
-        Product patched = service.updateStock("admin@example.com", product.id(), 10);
-        assertThat(patched.stockQuantity()).isEqualTo(10);
+        assertThat(updated.version()).isEqualTo(1L);
         assertThat(inventoryStore.all()).hasSize(1);
     }
 
     @Test
-    void updateAndPatchWithStockChangeRecordCorrectDeltaAndMovement() {
+    void updateWithStaleVersionThrowsBusinessConflict() {
         InMemoryProductRepository repository = new InMemoryProductRepository();
         RecordingInventoryStore inventoryStore = new RecordingInventoryStore();
         ProductService service = service(repository, inventoryStore);
 
-        Product product = service.create("admin@example.com", "SKU-ADJ", "Item", "", new BigDecimal("100000"), 10);
-        assertThat(inventoryStore.all()).hasSize(1);
+        Product product = service.create("admin@example.com", "SKU-CONFLICT", "Item", "", new BigDecimal("100000"), 10);
+        service.update("admin@example.com", product.id(), "First Update", "", new BigDecimal("110000"), product.version());
 
-        service.update("admin@example.com", product.id(), "Item Renamed", "", new BigDecimal("100000"), 14);
-        assertThat(inventoryStore.all()).hasSize(2);
-        var inMovement = inventoryStore.all().get(1);
-        assertThat(inMovement.type()).isEqualTo("ADJUSTMENT_IN");
-        assertThat(inMovement.quantityChange()).isEqualTo(4);
-        assertThat(inMovement.stockBefore()).isEqualTo(10);
-        assertThat(inMovement.stockAfter()).isEqualTo(14);
-
-        service.updateStock("admin@example.com", product.id(), 9);
-        assertThat(inventoryStore.all()).hasSize(3);
-        var outMovement = inventoryStore.all().get(2);
-        assertThat(outMovement.type()).isEqualTo("ADJUSTMENT_OUT");
-        assertThat(outMovement.quantityChange()).isEqualTo(-5);
-        assertThat(outMovement.stockBefore()).isEqualTo(14);
-        assertThat(outMovement.stockAfter()).isEqualTo(9);
+        assertThatThrownBy(() -> service.update("admin@example.com", product.id(), "Stale Update", "",
+                new BigDecimal("120000"), product.version()))
+                .isInstanceOf(BusinessConflictException.class);
     }
 
     @Test
@@ -235,6 +222,8 @@ class ProductServiceTest {
         @Override public void record(Long productId, Long orderId, String type, int change, int before,
                                      int after, String reference, String note, Long actorUserId) {}
         @Override public List<Movement> byProduct(Long productId) { return List.of(); }
+        @Override public MovementPage byProduct(Long productId, int page, int size) { return new MovementPage(List.of(), page, size, 0, 0); }
+        @Override public Optional<Movement> findByReferenceCode(String referenceCode) { return Optional.empty(); }
     }
 
     private static class RecordingInventoryStore implements InventoryStore {
@@ -252,6 +241,17 @@ class ProductServiceTest {
             return movements.stream().filter(m -> m.productId().equals(productId)).toList();
         }
 
+        @Override
+        public MovementPage byProduct(Long productId, int page, int size) {
+            List<Movement> all = byProduct(productId);
+            return new MovementPage(all, page, size, all.size(), all.isEmpty() ? 0 : 1);
+        }
+
+        @Override
+        public Optional<Movement> findByReferenceCode(String referenceCode) {
+            return movements.stream().filter(m -> referenceCode.equals(m.referenceCode())).findFirst();
+        }
+
         public List<Movement> all() {
             return movements;
         }
@@ -264,8 +264,11 @@ class ProductServiceTest {
         public Product save(Product product) {
             if (product.id() != null) {
                 products.removeIf(p -> p.id().equals(product.id()));
-                products.add(product);
-                return product;
+                long nextVersion = product.version() == null ? 0L : product.version() + 1L;
+                Product updated = new Product(product.id(), product.sku(), product.name(), product.description(),
+                        product.price(), product.stockQuantity(), product.status(), nextVersion);
+                products.add(updated);
+                return updated;
             }
             Product saved = new Product(
                     (long) products.size() + 1,

@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -71,12 +70,7 @@ public class ProductController {
     @PutMapping("/{id}")
     public ProductResponse update(Authentication authentication, @PathVariable Long id, @Valid @RequestBody UpdateProductRequest request) {
         return ProductResponse.from(productService.update(authentication.getName(), id, request.name(), request.description(),
-                request.price(), request.stockQuantity()));
-    }
-
-    @PatchMapping("/{id}/stock")
-    public ProductResponse updateStock(Authentication authentication, @PathVariable Long id, @Valid @RequestBody UpdateStockRequest request) {
-        return ProductResponse.from(productService.updateStock(authentication.getName(), id, request.stockQuantity()));
+                request.price(), request.version()));
     }
 
     @DeleteMapping("/{id}")
@@ -98,11 +92,8 @@ public class ProductController {
             @NotBlank @Size(max = 160) String name,
             @Size(max = 1000) String description,
             @NotNull @DecimalMin("0.01") @Digits(integer = 13, fraction = 2) BigDecimal price,
-            @NotNull @Min(0) Integer stockQuantity
+            @NotNull Long version
     ) {
-    }
-
-    public record UpdateStockRequest(@NotNull @Min(0) Integer stockQuantity) {
     }
 
     public record ProductResponse(

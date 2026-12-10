@@ -31,6 +31,14 @@ public class InventoryService {
         return movements.byProduct(productId);
     }
 
+    public InventoryStore.MovementPage byProduct(Long productId, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new IllegalArgumentException("page phải >= 0 và size trong khoảng 1-100");
+        }
+        product(productId);
+        return movements.byProduct(productId, page, size);
+    }
+
     public InventoryStore.Movement adjust(String actorEmail, Long productId, int change, String note) {
         return transactions.execute(() -> {
             if (change == 0) throw new IllegalArgumentException("Biến động kho phải khác 0");
@@ -45,8 +53,7 @@ public class InventoryService {
             String reference = "ADJ-" + UUID.randomUUID().toString().substring(0, 18).toUpperCase(Locale.ROOT);
             movements.record(productId, null, change > 0 ? "ADJUSTMENT_IN" : "ADJUSTMENT_OUT",
                     change, before.stockQuantity(), (int) after, reference, note, actorId);
-            return movements.byProduct(productId).stream()
-                    .filter(movement -> reference.equals(movement.referenceCode())).findFirst().orElseThrow();
+            return movements.findByReferenceCode(reference).orElseThrow();
         });
     }
 

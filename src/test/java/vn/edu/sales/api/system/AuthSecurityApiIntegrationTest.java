@@ -73,7 +73,7 @@ class AuthSecurityApiIntegrationTest extends MemberAApiTestSupport {
         String token = registerCustomer();
         for (MockHttpServletRequestBuilder request : List.of(
                 post("/api/products"), put("/api/products/999"), delete("/api/products/999"),
-                patch("/api/products/999/stock"))) {
+                post("/api/admin/products/999/inventory/adjustments"))) {
             var result = mvc.perform(request.header("Authorization", "Bearer " + token)
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isForbidden()).andReturn();
@@ -94,14 +94,16 @@ class AuthSecurityApiIntegrationTest extends MemberAApiTestSupport {
                                 "sku", "A-SECURITY-001", "name", "Member A demo", "description", "test only",
                                 "price", 120000, "stockQuantity", 10))))
                 .andExpect(status().isCreated()).andReturn();
-        long productId = payload(created).get("id").asLong();
+        var createdBody = payload(created);
+        long productId = createdBody.get("id").asLong();
+        long version = createdBody.get("version").asLong();
         mvc.perform(put("/api/products/{id}", productId).header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("name", "Updated", "description", "",
-                                "price", 130000, "stockQuantity", 10))))
+                                "price", 130000, "version", version))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(130000));
-        mvc.perform(patch("/api/products/{id}/stock", productId).header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"stockQuantity\":12}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.stockQuantity").value(12));
+        mvc.perform(post("/api/admin/products/{id}/inventory/adjustments", productId).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"quantityChange\":2,\"note\":\"Restock\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.stockAfter").value(12));
         mvc.perform(delete("/api/products/{id}", productId).header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/products/{id}", productId)).andExpect(status().isNotFound());
