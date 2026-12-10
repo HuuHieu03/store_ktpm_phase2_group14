@@ -66,6 +66,23 @@ tags:
 - BUILD SUCCESS
 ```
 
-### 3.2. Các phần chưa chạy trong phiên này (Cần chạy bổ sung khi có môi trường)
-- **MySQL 8.4 `EXPLAIN`:** Docker Desktop cục bộ chưa bật trong phiên này.
-- **Đo tải Kaggle (`p95` trước/sau cho `GET /api/orders/me`):** 4 bộ token Kaggle CLI tại `GRACE-summary/Runs-management` đều trả về `401 Unauthorized` nên chưa kích hoạt được kernel đo trên Kaggle. Commit `36acd39` đã sẵn sàng để chạy lại khi có `kaggle.json` mới.
+### 3.2. Kết quả chạy thực tế trên Kaggle CPU + MySQL 8.0.46 (`20261210T032612Z`, commit `68f47bc`)
+
+#### Đối chiếu độ trễ `GET /api/orders/me` (Apples-to-Apples trên Kaggle 4 vCPU, MySQL 8.0):
+
+| Mốc tải | Baseline ban đầu (`16/11`, `60864d7`) | Trước L7 - đã có Caffeine+Bulkhead (`26/11`, `0ee48ea`) | **Sau L7 (`10/12`, `68f47bc`)** | Chênh lệch so với Trước L7 (`26/11`) |
+| :--- | ---: | ---: | ---: | ---: |
+| **300 users (`stress_300`)** | `p50=17ms` · `p95=78ms` · `p99=130ms` | `p50=12ms` · `p95=27ms` · `p99=51ms` | **`p50=7ms` · `p95=15ms` · `p99=43ms`** | **`p50 -41.7%` · `p95 -44.4%`** |
+| **500 users (`stress_500`)** | `p50=210ms` · `p95=710ms` · `p99=900ms` | `p50=21ms` · `p95=64ms` · `p99=99ms` | **`p50=10ms` · `p95=34ms` · `p99=86ms`** | **`p50 -52.4%` · `p95 -46.9%`** |
+
+- Đạt chuẩn **SLO S2 (`GET /api/orders/me p95 <= 100 ms` ở 300 user)** với `p95 = 15 ms` (0 lỗi trên 1.325 requests ở 300u và 0 lỗi trên 2.007 requests ở 500u).
+- Chi phí ghi đơn (`POST /api/orders`) ở 500u giữ ổn định: `p50 = 38 ms`, `p95 = 78 ms` (so với `34 ms` / `77 ms` trước đó), chứng tỏ index mới không làm chậm luồng tạo đơn.
+- *(Ghi chú: Ở pha `stress_500`, `POST /api/auth/login` có 11/2.012 lỗi 503 từ Bulkhead BCrypt; toàn bộ 2.007 request `GET /api/orders/me` thành công 100%).*
+
+#### Kết quả `EXPLAIN` trên MySQL 8.0.46 (`single_store_team.orders`, 4.312 dòng):
+- `WHERE user_id = 1 AND status = 'PENDING' ORDER BY created_at DESC, id DESC LIMIT 20`: `type=ref`, `key=idx_orders_user_created_at`, `Extra=Using where; Backward index scan` (không `filesort`, không full scan).
+- `WHERE user_id = 1 ORDER BY created_at DESC, id DESC LIMIT 20`: `type=ref`, `key=idx_orders_user_created_at`, `Extra=Backward index scan; Using index`.
+- `WHERE status = 'PENDING' ORDER BY created_at DESC, id DESC LIMIT 20`: `type=ref`, `key=idx_orders_status_created_at`, `Extra=Using where; Backward index scan; Using index`.
+- `ORDER BY created_at DESC, id DESC LIMIT 20` (không lọc): `type=index`, `key=idx_orders_created_id`, `rows=20`, `Extra=Using index`.
+
+Minh chứng lưu tại `performance/results/20261210T032612Z/` (gồm `REPORT.md`, `summary.csv`, `*_stats.csv`, `explain_orders.txt`).
