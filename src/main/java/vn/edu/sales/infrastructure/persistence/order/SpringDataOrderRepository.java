@@ -8,12 +8,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import vn.edu.sales.domain.model.OrderStatus;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface SpringDataOrderRepository extends JpaRepository<OrderJpaEntity, Long> {
     @EntityGraph(attributePaths = "items")
     Optional<OrderJpaEntity> findWithItemsById(Long id);
+
+    @EntityGraph(attributePaths = "items")
+    List<OrderJpaEntity> findAllWithItemsByIdIn(Collection<Long> ids);
 
     @EntityGraph(attributePaths = "items")
     List<OrderJpaEntity> findAllByUserIdOrderByCreatedAtDesc(Long userId);

@@ -8,7 +8,11 @@ import vn.edu.sales.domain.model.OrderItem;
 import vn.edu.sales.domain.model.OrderStatus;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Repository
 public class OrderRepositoryAdapter implements OrderRepository {
@@ -30,6 +34,17 @@ public class OrderRepositoryAdapter implements OrderRepository {
     @Override
     public Optional<Order> findById(Long id) {
         return repository.findWithItemsById(id).map(this::toDomain);
+    }
+
+    @Override
+    public List<Order> findAllByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Order> byId = repository.findAllWithItemsByIdIn(ids).stream()
+                .map(this::toDomain)
+                .collect(Collectors.toMap(Order::id, Function.identity()));
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
     }
 
     @Override
