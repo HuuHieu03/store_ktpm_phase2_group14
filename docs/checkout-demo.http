@@ -96,11 +96,11 @@ Authorization: Bearer {{customerToken}}
 
 > {% client.test("cancel own order", function() { client.assert(response.status === 200); client.assert(response.body.status === "CANCELLED"); }); %}
 
-### 14. Repeat cancellation: expected 409; no second stock restoration
+### 14. Repeat cancellation is idempotent: expected 200 CANCELLED; no second stock restoration
 PATCH {{base}}/api/orders/{{orderId}}/cancel
 Authorization: Bearer {{customerToken}}
 
-> {% client.test("repeat cancellation denied", function() { client.assert(response.status === 409); }); %}
+> {% client.test("repeat cancellation is idempotent", function() { client.assert(response.status === 200); client.assert(response.body.status === "CANCELLED"); }); %}
 
 ### 15. Verify stock 10
 GET {{base}}/api/products/{{productId}}

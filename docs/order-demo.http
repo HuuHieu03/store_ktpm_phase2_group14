@@ -109,11 +109,11 @@ Authorization: Bearer {{c8CustomerAToken}}
 
 > {% client.test("owner cancels order", function() { client.assert(response.status === 200); client.assert(response.body.status === "CANCELLED"); }); %}
 
-### 16. Repeated cancellation: 409, no second restoration
+### 16. L6: repeated cancellation is idempotent: 200 CANCELLED again, no second restoration
 PATCH {{base}}/api/orders/{{c8OrderId}}/cancel
 Authorization: Bearer {{c8CustomerAToken}}
 
-> {% client.test("repeat cancellation denied", function() { client.assert(response.status === 409); }); %}
+> {% client.test("repeat cancellation is idempotent", function() { client.assert(response.status === 200); client.assert(response.body.status === "CANCELLED"); }); %}
 
 ### 17. Verify stock restored exactly once
 GET {{base}}/api/products/{{c8ProductId}}
@@ -160,3 +160,33 @@ Idempotency-Key: c8-demo-{{c8ProductId}}
 {"recipientName":"Nguyễn Văn Khách","recipientPhone":"0901234567","shippingAddress":"Số 1 Đại học Quốc gia Hà Nội","items":[{"productId":{{c8ProductId}},"quantity":3}]}
 
 > {% client.test("key reuse rejected", function() { client.assert(response.status === 422); client.assert(response.body.code === "IDEMPOTENCY_KEY_REUSED"); }); %}
+
+### 23. L6: ADMIN confirms the order from step 19, stating which status they saw
+PATCH {{base}}/api/admin/orders/{{c8IdemOrderId}}/status
+Authorization: Bearer {{c8AdminToken}}
+Content-Type: application/json
+
+{"status":"CONFIRMED","expectedStatus":"PENDING","reason":"Đã gọi khách xác nhận"}
+
+> {% client.test("confirmed", function() { client.assert(response.status === 200); client.assert(response.body.status === "CONFIRMED"); }); %}
+
+### 24. L6: another ADMIN, still looking at the old PENDING page, tries to cancel: 409
+PATCH {{base}}/api/admin/orders/{{c8IdemOrderId}}/status
+Authorization: Bearer {{c8AdminToken}}
+Content-Type: application/json
+
+{"status":"CANCELLED","expectedStatus":"PENDING"}
+
+> {% client.test("outdated decision rejected", function() { client.assert(response.status === 409); client.assert(response.body.code === "ORDER_STATE_CHANGED"); }); %}
+
+### 25. L6: who did what to this order
+GET {{base}}/api/admin/orders/{{c8IdemOrderId}}/history
+Authorization: Bearer {{c8AdminToken}}
+
+> {% client.test("history PENDING -> CONFIRMED", function() { client.assert(response.status === 200); client.assert(response.body.length === 2); client.assert(response.body[1].actorType === "ADMIN"); client.assert(response.body[1].reason === "Đã gọi khách xác nhận"); }); %}
+
+### 26. L6: the customer cannot read that history: 403
+GET {{base}}/api/admin/orders/{{c8IdemOrderId}}/history
+Authorization: Bearer {{c8CustomerAToken}}
+
+> {% client.test("history is ADMIN only", function() { client.assert(response.status === 403); }); %}

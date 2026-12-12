@@ -91,11 +91,12 @@ Backend một cửa hàng: công bố sản phẩm, đặt đơn và quản lý 
 | GET | `/api/orders/me` | CUSTOMER | Lấy danh sách lịch sử đơn hàng của chính tài khoản đang đăng nhập |
 | GET | `/api/orders/me/search` | CUSTOMER | Tìm kiếm / lọc đơn hàng của chính user theo mã hàng hoặc trạng thái |
 | GET | `/api/orders/{id}` | CUSTOMER | Xem chi tiết thông tin đơn hàng cụ thể thuộc quyền sở hữu của user |
-| PATCH | `/api/orders/{id}/cancel` | CUSTOMER | Huỷ đơn hàng của chính mình (chỉ cho phép khi đơn ở trạng thái hợp lệ để huỷ) |
+| PATCH | `/api/orders/{id}/cancel` | CUSTOMER | Huỷ đơn PENDING của chính mình; gửi lại khi đơn đã huỷ vẫn trả 200, kho chỉ hoàn 1 lần |
 | GET | `/api/admin/orders` | ADMIN | Lấy toàn bộ đơn hàng của tất cả khách hàng trong hệ thống (hỗ trợ lọc theo trạng thái và phân trang) |
 | GET | `/api/admin/orders/search` | ADMIN | tìm kiếm đơn hàng toàn hệ thống theo mã đơn hoặc trạng thái |
 | GET | `/api/admin/orders/{id}` | ADMIN | Xem chi tiết thông tin bất kì đơn hàng nào theo ID |
-| PATCH | `/api/admin/orders/{id}/status` | ADMIN | Cập nhật tiến trình trạng thái đơn hàng (CONFIRMED, SHIPPING, DELIVERED, CANCELED) |
+| PATCH | `/api/admin/orders/{id}/status` | ADMIN | Đổi trạng thái đơn (CONFIRMED, SHIPPING, COMPLETED, CANCELLED). Tuỳ chọn `expectedStatus` (lệch trạng thái hiện tại → 409 `ORDER_STATE_CHANGED`) và `reason` |
+| GET | `/api/admin/orders/{id}/history` | ADMIN | Lịch sử đổi trạng thái của đơn: ai, lúc nào, lý do |
 | GET | `/api/admin/products/{productId}/inventory` | ADMIN | Xem lịch sử biến động / xuất nhập tồn kho của 1 sản phẩm cụ thể |
 | POST | `/api/admin/products/{productId}/inventory/adjustments` | ADMIN | Tạo phiếu điều chỉnh số lượng tồn kho ( tăng / giảm số lượng và ghi chú lý do ) |
 
