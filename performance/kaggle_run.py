@@ -73,7 +73,7 @@ INNODB_METRICS = ("lock_deadlocks", "lock_timeouts")
 
 
 BUSINESS_TABLES = ("users", "products", "orders", "order_items", "cart_items", "inventory_movements",
-                   "idempotency_keys")
+                   "idempotency_keys", "order_status_history")
 MIGRATIONS = REPO / "src/main/resources/db/migration"
 
 

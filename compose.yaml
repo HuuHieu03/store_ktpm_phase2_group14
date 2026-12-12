@@ -14,6 +14,8 @@ x-api-common: &api-common
     REDIS_ENABLED: "true"
     REDIS_HOST: redis
     REDIS_PORT: 6379
+    ORDER_EXPIRY_ENABLED: ${ORDER_EXPIRY_ENABLED:-false}
+    ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-30m}
   depends_on:
     mysql:
       condition: service_healthy
@@ -70,6 +72,8 @@ services:
       REDIS_ENABLED: "true"
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      ORDER_EXPIRY_ENABLED: ${ORDER_EXPIRY_ENABLED:-false}
+      ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-30m}
       INSTANCE_ID: api-1
 
   api-2:
@@ -86,6 +90,8 @@ services:
       REDIS_ENABLED: "true"
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      ORDER_EXPIRY_ENABLED: ${ORDER_EXPIRY_ENABLED:-false}
+      ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-30m}
       INSTANCE_ID: api-2
 
   nginx:

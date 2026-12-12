@@ -2,18 +2,27 @@ package vn.edu.sales.api.system.order;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.Authentication;
+import vn.edu.sales.application.port.out.OrderStatusHistoryStore;
 import vn.edu.sales.application.services.OrderService;
+import vn.edu.sales.application.services.OrderStatusService;
+import vn.edu.sales.domain.model.OrderActor;
 import vn.edu.sales.domain.model.OrderStatus;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/orders")
 public class AdminOrderController {
     private final OrderService orderService;
+    private final OrderStatusService orderStatusService;
 
-    public AdminOrderController(OrderService orderService) {
+    public AdminOrderController(OrderService orderService, OrderStatusService orderStatusService) {
         this.orderService = orderService;
+        this.orderStatusService = orderStatusService;
     }
 
     @GetMapping
@@ -39,9 +48,25 @@ public class AdminOrderController {
     @PatchMapping("/{id}/status")
     public OrderController.OrderResponse updateStatus(Authentication authentication, @PathVariable Long id,
                                                       @Valid @RequestBody UpdateOrderStatusRequest request) {
-        return OrderController.OrderResponse.from(orderService.changeStatus(authentication.getName(), id, request.status()));
+        return OrderController.OrderResponse.from(orderStatusService.changeStatus(authentication.getName(), id,
+                request.status(), request.expectedStatus(), request.reason()));
     }
 
-    public record UpdateOrderStatusRequest(@NotNull OrderStatus status) {
+    @GetMapping("/{id}/history")
+    public List<StatusChangeResponse> history(@PathVariable Long id) {
+        return orderStatusService.history(id).stream().map(StatusChangeResponse::from).toList();
+    }
+
+    /** @param expectedStatus optional: the status the admin was looking at; 409 ORDER_STATE_CHANGED if it moved on */
+    public record UpdateOrderStatusRequest(@NotNull OrderStatus status, OrderStatus expectedStatus,
+                                           @Size(max = 255) String reason) {
+    }
+
+    public record StatusChangeResponse(OrderStatus fromStatus, OrderStatus toStatus, OrderActor actorType,
+                                       Long actorUserId, String reason, LocalDateTime changedAt) {
+        static StatusChangeResponse from(OrderStatusHistoryStore.Change change) {
+            return new StatusChangeResponse(change.from(), change.to(), change.actor(), change.actorUserId(),
+                    change.reason(), change.changedAt());
+        }
     }
 }

@@ -20,6 +20,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import vn.edu.sales.domain.exception.BusinessConflictException;
 import vn.edu.sales.domain.exception.IdempotencyKeyReusedException;
 import vn.edu.sales.domain.exception.InvalidCredentialsException;
+import vn.edu.sales.domain.exception.OrderStateChangedException;
 import vn.edu.sales.domain.exception.RequestInProgressException;
 import vn.edu.sales.domain.exception.ResourceNotFoundException;
 import vn.edu.sales.domain.exception.ServiceBusyException;
@@ -78,6 +79,11 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> handleKeyReused(IdempotencyKeyReusedException exception, HttpServletRequest request) {
         return error(HttpStatus.UNPROCESSABLE_ENTITY, "IDEMPOTENCY_KEY_REUSED", exception.getMessage(),
                 request.getRequestURI(), null);
+    }
+
+    @ExceptionHandler(OrderStateChangedException.class)
+    ResponseEntity<ApiError> handleOrderStateChanged(OrderStateChangedException exception, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "ORDER_STATE_CHANGED", exception.getMessage(), request.getRequestURI(), null);
     }
 
     @ExceptionHandler(RequestInProgressException.class)

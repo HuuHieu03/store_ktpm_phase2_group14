@@ -163,9 +163,10 @@ class SingleStoreApiTest {
                 .andExpect(status().isOk());
         assertStock(productId, 2);
 
+        // Cancelling again is idempotent: 200, stock unchanged.
         mvc.perform(patch("/api/orders/{id}/cancel", order.get("id").asLong())
                         .header("Authorization", "Bearer " + customerToken))
-                .andExpect(status().isConflict());
+                .andExpect(status().isOk());
         assertStock(productId, 2);
     }
 

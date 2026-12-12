@@ -11,6 +11,7 @@ import vn.edu.sales.application.services.AuthService;
 import vn.edu.sales.application.services.CurrentUserService;
 import vn.edu.sales.application.services.CartService;
 import vn.edu.sales.application.services.OrderService;
+import vn.edu.sales.application.services.OrderStatusService;
 import vn.edu.sales.application.services.PasswordChangeService;
 
 import java.time.Duration;
@@ -43,6 +44,15 @@ public class ApplicationBeanConfig {
                               @Value("${app.order.placement-timeout:10s}") Duration placementTimeout) {
         return new OrderService(orderRepository, productRepository, userRepository,
                 transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, placementTimeout);
+    }
+
+    @Bean
+    OrderStatusService orderStatusService(OrderRepository orderRepository, ProductRepository productRepository,
+                                          UserRepository userRepository, TransactionRunner transactionRunner,
+                                          InventoryStore inventoryStore, OrderStatusHistoryStore historyStore,
+                                          @Value("${app.order.placement-timeout:10s}") Duration timeout) {
+        return new OrderStatusService(orderRepository, productRepository, userRepository,
+                transactionRunner, inventoryStore, historyStore, timeout);
     }
 
     @Bean

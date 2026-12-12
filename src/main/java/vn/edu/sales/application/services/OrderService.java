@@ -195,63 +195,9 @@ public class OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + id));
     }
 
-    public Order cancelMine(String customerEmail, Long id) {
-        return transactionRunner.execute(() -> {
-            User user = activeUser(customerEmail);
-            Order order = orderRepository.findByIdForUpdate(id)
-                    .filter(found -> found.userId().equals(user.id()))
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + id));
-            if (order.status() != OrderStatus.PENDING)
-                throw new BusinessConflictException("Khách hàng chỉ được hủy đơn đang PENDING");
-            return changeStatusLocked(order, OrderStatus.CANCELLED, user.id());
-        });
-    }
-
     public OrderPage searchAll(OrderStatus status, String code, int page, int size) {
         return search(null, status, code, page, size);
     }
-
-    public Order changeStatus(String actorEmail, Long id, OrderStatus nextStatus) {
-        return transactionRunner.execute(() -> {
-            User actor = userRepository.findByEmail(actorEmail.toLowerCase(Locale.ROOT))
-                    .filter(user -> user.role() == Role.ADMIN && user.status() == UserStatus.ACTIVE)
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy ADMIN đang hoạt động"));
-            Order order = orderRepository.findByIdForUpdate(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + id));
-            return changeStatusLocked(order, nextStatus, actor.id());
-        });
-    }
-
-    private Order changeStatusLocked(Order order, OrderStatus nextStatus, Long actorUserId) {
-        if (order.status() == nextStatus) return order;
-        validateTransition(order.status(), nextStatus);
-        if (nextStatus == OrderStatus.CANCELLED) {
-            restoreStock(order, actorUserId);
-        }
-        return orderRepository.save(order.withStatus(nextStatus));
-    }
-
-    private void validateTransition(OrderStatus current, OrderStatus next) {
-        boolean allowed = switch (current) {
-            case PENDING -> next == OrderStatus.CONFIRMED || next == OrderStatus.CANCELLED;
-            case CONFIRMED -> next == OrderStatus.SHIPPING || next == OrderStatus.CANCELLED;
-            case SHIPPING -> next == OrderStatus.COMPLETED;
-            case COMPLETED, CANCELLED -> false;
-        };
-        if (!allowed) throw new BusinessConflictException("Không thể chuyển trạng thái từ " + current + " sang " + next);
-    }
-    // Same pattern as create: atomic UPDATE per product in ascending id order, movement row right after.
-    // The order row is already locked by findByIdForUpdate, so one order is never restored twice.
-    private void restoreStock(Order order, Long actorUserId) {
-        for (OrderItem item : order.items().stream().sorted(Comparator.comparing(OrderItem::productId)).toList()) {
-            int after = productRepository.increaseStock(item.productId(), item.quantity()).orElseThrow(() ->
-                    new BusinessConflictException("Không thể hoàn kho sản phẩm: " + item.productId()
-                            + " (không tồn tại hoặc tồn kho sau hoàn trả vượt giới hạn)"));
-            inventory.record(item.productId(), order.id(), "SALE_REVERSAL", item.quantity(), after - item.quantity(),
-                    after, order.orderCode() + "-REVERSAL-" + item.productId(), "Hủy đơn hàng", actorUserId);
-        }
-    }
-
 
     public record CreateLine(Long productId, int quantity) {
     }

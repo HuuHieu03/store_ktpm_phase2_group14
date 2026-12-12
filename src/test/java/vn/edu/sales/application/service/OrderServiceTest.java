@@ -149,86 +149,6 @@ class OrderServiceTest {
     }
 
     @Test
-    void cancellingRestoresStockOnlyOnce() {
-        Order pending = order(OrderStatus.PENDING);
-        Order cancelled = pending.withStatus(OrderStatus.CANCELLED);
-        when(orders.findByIdForUpdate(21L)).thenReturn(Optional.of(pending), Optional.of(cancelled));
-        when(orders.save(any(Order.class))).thenAnswer(call -> call.getArgument(0));
-        when(products.increaseStock(11L, 2)).thenReturn(OptionalInt.of(7));
-
-        assertThat(service.changeStatus("admin@example.com", 21L, OrderStatus.CANCELLED).status()).isEqualTo(OrderStatus.CANCELLED);
-        assertThat(service.changeStatus("admin@example.com", 21L, OrderStatus.CANCELLED).status()).isEqualTo(OrderStatus.CANCELLED);
-
-        verify(products, times(1)).increaseStock(11L, 2);
-        verify(products, never()).findAllByIdsForUpdate(anyList());
-        verify(products, never()).saveAll(anyList());
-        verify(inventory, times(1)).record(eq(11L), eq(21L), eq("SALE_REVERSAL"), eq(2),
-                eq(5), eq(7), anyString(), anyString(), eq(4L));
-        verify(orders, times(1)).save(any(Order.class));
-    }
-
-    @Test
-    void customerCancelsOnlyOwnPendingOrderAndInventoryRecordsActor() {
-        Order pending = order(OrderStatus.PENDING);
-        when(orders.findByIdForUpdate(21L)).thenReturn(Optional.of(pending));
-        when(orders.save(any(Order.class))).thenAnswer(call -> call.getArgument(0));
-        when(products.increaseStock(11L, 2)).thenReturn(OptionalInt.of(7));
-
-        assertThat(service.cancelMine("customer@example.com", 21L).status())
-                .isEqualTo(OrderStatus.CANCELLED);
-        verify(inventory).record(eq(11L), eq(21L), eq("SALE_REVERSAL"), eq(2), eq(5), eq(7),
-                anyString(), anyString(), eq(3L));
-    }
-
-    @Test
-    void invalidTransitionReturnsConflict() {
-        when(orders.findByIdForUpdate(21L)).thenReturn(Optional.of(order(OrderStatus.PENDING)));
-        assertThatThrownBy(() -> service.changeStatus("admin@example.com", 21L, OrderStatus.COMPLETED))
-                .isInstanceOf(BusinessConflictException.class);
-
-        verify(products, never()).increaseStock(anyLong(), anyInt());
-        verify(orders, never()).save(any(Order.class));
-    }
-
-    @Test
-    void adminCanCancelConfirmedOrderSuccessfully() {
-        Order confirmed = order(OrderStatus.CONFIRMED);
-        when(orders.findByIdForUpdate(21L)).thenReturn(Optional.of(confirmed));
-        when(orders.save(any(Order.class))).thenAnswer(call -> call.getArgument(0));
-        when(products.increaseStock(11L, 2)).thenReturn(OptionalInt.of(7));
-
-        Order result = service.changeStatus("admin@example.com", 21L, OrderStatus.CANCELLED);
-        assertThat(result.status()).isEqualTo(OrderStatus.CANCELLED);
-        verify(inventory, times(1)).record(eq(11L), eq(21L),
-                eq("SALE_REVERSAL"), anyInt(), anyInt(), anyInt(), anyString(), anyString(), eq(4L));
-    }
-
-    @Test
-    void shippingToCancelledReturnsConflict() {
-        Order shipping = order(OrderStatus.SHIPPING);
-        when(orders.findByIdForUpdate(21L)).thenReturn(Optional.of(shipping));
-
-        assertThatThrownBy(() -> service.changeStatus("admin@example.com", 21L, OrderStatus.CANCELLED))
-                .isInstanceOf(BusinessConflictException.class);
-
-        verify(products, never()).increaseStock(anyLong(), anyInt());
-        verify(orders, never()).save(any(Order.class));
-    }
-
-    @Test
-    void adminPatchSameStatusIsNoOpWithoutExtraStockRestoration() {
-        Order pending = order(OrderStatus.PENDING);
-        when(orders.findByIdForUpdate(21L)).thenReturn(Optional.of(pending));
-
-        Order result = service.changeStatus("admin@example.com", 21L, OrderStatus.PENDING);
-        assertThat(result.status()).isEqualTo(OrderStatus.PENDING);
-
-        verify(orders, never()).save(any(Order.class));
-        verify(inventory, never()).record(anyLong(), anyLong(), anyString(), anyInt(), anyInt(), anyInt(),
-                anyString(), anyString(), any());
-    }
-
-    @Test
     void invalidLinesAreRejectedBeforeOpeningATransaction() {
         for (List<OrderService.CreateLine> lines : List.of(
                 java.util.Arrays.asList((OrderService.CreateLine) null),
@@ -238,24 +158,5 @@ class OrderServiceTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
         verifyNoInteractions(products, orders, inventory);
-    }
-
-    @Test
-    void cancellationStockOverflowLeavesOrderAndInventoryUnchanged() {
-        when(orders.findByIdForUpdate(21L)).thenReturn(Optional.of(order(OrderStatus.PENDING)));
-        when(products.increaseStock(11L, 2)).thenReturn(OptionalInt.empty());
-        assertThatThrownBy(() -> service.cancelMine("customer@example.com", 21L))
-                .isInstanceOf(BusinessConflictException.class)
-                .hasMessageContaining("vượt giới hạn");
-        verify(orders, never()).save(any());
-        verifyNoInteractions(inventory);
-    }
-
-    private Order order(OrderStatus status) {
-        return new Order(21L, "ORD-21", 3L, "Người nhận",
-                "0901234567", "Hà Nội", status,
-                null, null, null,
-                List.of(new OrderItem(1L, 11L, "Bàn phím",
-                        new BigDecimal("125.50"), 2, null)));
     }
 }

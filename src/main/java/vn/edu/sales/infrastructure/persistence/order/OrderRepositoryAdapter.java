@@ -1,12 +1,14 @@
 package vn.edu.sales.infrastructure.persistence.order;
 
 import jakarta.persistence.EntityManager;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 import vn.edu.sales.application.port.out.OrderRepository;
 import vn.edu.sales.domain.model.Order;
 import vn.edu.sales.domain.model.OrderItem;
 import vn.edu.sales.domain.model.OrderStatus;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,6 +37,17 @@ public class OrderRepositoryAdapter implements OrderRepository {
     @Override
     public Optional<Order> findByIdForUpdate(Long id) {
         return repository.findByIdForUpdate(id).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<Order> findByIdForUpdateSkipLocked(Long id) {
+        // The second read does not wait: this transaction already owns the row lock.
+        return repository.lockIdSkipLocked(id).flatMap(this::findByIdForUpdate);
+    }
+
+    @Override
+    public List<Long> findPendingIdsCreatedBefore(LocalDateTime cutoff, int limit) {
+        return repository.findIdsByStatusCreatedBefore(OrderStatus.PENDING, cutoff, Limit.of(limit));
     }
 
     @Override

@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 @Component
 public class SpringTransactionRunner implements TransactionRunner {
     static final String BUSY_MESSAGE =
-            "Hệ thống đang bận, yêu cầu chưa được thực hiện; vui lòng gửi lại sau (dùng lại Idempotency-Key cũ)";
+            "Hệ thống đang bận, yêu cầu chưa được thực hiện; vui lòng gửi lại sau (nếu đặt hàng, dùng lại Idempotency-Key cũ)";
 
     private final TransactionTemplate transactionTemplate;
     private final Map<Integer, TransactionTemplate> timedTemplates = new ConcurrentHashMap<>();

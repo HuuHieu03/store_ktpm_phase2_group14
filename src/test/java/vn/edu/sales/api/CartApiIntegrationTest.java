@@ -178,8 +178,9 @@ class CartApiIntegrationTest {
         mvc.perform(patch("/api/orders/{id}/cancel", orderId).header("Authorization", alice))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertThat(products.findById(product.id()).orElseThrow().stockQuantity()).isEqualTo(10);
+        // Retrying is harmless: same answer, stock not restored again.
         mvc.perform(patch("/api/orders/{id}/cancel", orderId).header("Authorization", alice))
-                .andExpect(status().isConflict());
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertThat(products.findById(product.id()).orElseThrow().stockQuantity()).isEqualTo(10);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM inventory_movements WHERE order_id=? AND movement_type='SALE_REVERSAL'",
                 Integer.class, orderId)).isEqualTo(1);
