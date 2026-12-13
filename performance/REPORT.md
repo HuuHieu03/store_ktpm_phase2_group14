@@ -193,3 +193,39 @@ Runner `LOAD_SCENARIO=retry`, commit `9285df2` ([20261208T122041Z](results/20261
 - Lần gửi lại chỉ đọc bảng `idempotency_keys` (p50 9 ms), không chiếm khoá dòng SKU nóng. Vì vậy cùng 90 s phục vụ được 3.507 đơn thật thay vì 1.918.
 - Tổng số đơn/s trên dòng nóng không đổi đáng kể (42,9 → 39,2), vẫn trong trần ~40–48 đơn/s của PHẦN 4. Thiết kế và đánh đổi xem [ADR CONC-03](../worklogs/2026-12-08_sonha_db_adr-idempotency-key.md).
 
+---
+
+## PHẦN 7: Kiểm thử Kiến trúc Multi-Instance (Nginx + 2 BE + Redis)
+
+- **Script tự động:** [verify_multi_instance.py](verify_multi_instance.py) (chạy trên cụm Docker Compose local gồm `nginx`, `api-1`, `api-2`, `redis:7-alpine`, `mysql:8.4`; cổng vào duy nhất `http://127.0.0.1:18081`).
+- **Minh chứng:**
+  - Lượt 1 (trước sửa khởi tạo `product:pages:gen`): [20261213T055600Z_multi_instance](results/20261213T055600Z_multi_instance/REPORT.md)
+  - Lượt 2 (sau sửa `setIfAbsent("0")` trong `RedisProductCache`): [20261213T061255Z_multi_instance](results/20261213T061255Z_multi_instance/REPORT.md)
+
+### 1. Kết quả tổng hợp 4 Suite (Lượt 2 — `20261213T061255Z_multi_instance`)
+
+| Suite | Kịch bản kiểm thử | Kết quả | Số liệu chính |
+| :--- | :--- | :---: | :--- |
+| **Suite A** | `TC-A1` Chia tải Nginx (`/api/health` x20) | **PASS** | `api-2: 11`, `api-1: 9` (cân bằng đều qua round-robin) |
+| **Suite A** | `TC-A2` Nạp cache sản phẩm lên Redis | **PASS** | `DBSIZE = 2` (`product:pages:gen` + trang sản phẩm) |
+| **Suite A** | `TC-A3` Đồng bộ `logout` JWT liên node | **PASS** | `leaked_tokens = 0` (10/10 lần sau `logout` trả `401`) |
+| **Suite A** | `TC-A4` Rate Limit phân tán qua `X-Forwarded-For` | **PASS** | 20 request đầu đi qua, 5 request sau trả `429` (`Retry-After: 60`) |
+| **Suite B** | Hiệu năng đọc song song (`20 workers`, `30s`) | **PASS** | **25.746 reqs**, **856.38 RPS**, `p50 = 21.43 ms`, `p95 = 38.39 ms`, **0.0% lỗi** |
+| **Suite C** | Failover (tắt đột ngột `api-1` giữa pha tải) | **PASS** | **3.938 reqs**, **0.0% lỗi**, `api-2` gánh tải (`129` vs `55`), Redis giữ nguyên **`5 → 5` keys** |
+| **Suite D** | Graceful Fallback (tắt `redis` rồi bật lại) | **PASS** | Khi tắt Redis: `/api/health = 200`, `/api/products = 200`; bật lại: tự phục hồi `3` keys |
+
+### 2. So sánh Redis Cache trước và sau khi sửa khởi tạo `product:pages:gen`
+
+| Chỉ số (Suite B) | Lượt 1 (chưa khởi tạo `gen`) | Lượt 2 (`setIfAbsent("0")`) |
+| :--- | ---: | ---: |
+| `keyspace_hits` | 24.993 | **41.364** |
+| `keyspace_misses` | 19.532 *(miss ảo)* | **35** |
+| **`hit_rate`** | 56.13% | **99.92%** |
+| Bộ nhớ Redis / `evicted_keys` | 1.22 MiB / 0 | 1.25 MiB / 0 |
+| MySQL `Innodb_row_lock_waits` | 0 | 0 |
+
+### 3. Kết luận
+- Cụm **Nginx + 2 BE + Redis** vượt qua toàn bộ **4/4 suite** với **0.0% lỗi**, giải quyết triệt để điểm lỗi đơn (SPOF), cold-start mất cache khi 1 instance dừng, và đồng bộ tức thì **cache sản phẩm, thu hồi JWT, rate limit** giữa nhiều instance.
+- Tài nguyên gọn nhẹ: `nginx` ~17.7 MiB RAM, `redis` ~11.3 MiB RAM (`0` evicted keys).
+- *Giới hạn phép đo:* Suite B là workload đọc + health (không bao gồm BCrypt `login`) chạy trên Docker Desktop local, nên không so sánh RPS 1–1 với `stress_500` trên Kaggle CPU ở Phần 5. Kiến trúc chi tiết xem [Worklog Multi-Instance + Redis](../worklogs/2026-12-08_dagoustic_arch_multi-instance-redis-cache.md).
+
