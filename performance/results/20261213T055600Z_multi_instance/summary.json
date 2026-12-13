@@ -1,0 +1,157 @@
+{
+  "timestamp_utc": "2026-12-13T05:56:00.010895+00:00",
+  "base_url": "http://127.0.0.1:18081",
+  "suites": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "results": {
+    "A": {
+      "TC-A1_load_balancing": {
+        "pass": true,
+        "distribution": {
+          "api-1": 18,
+          "api-2": 2
+        }
+      },
+      "TC-A2_cache_sync": {
+        "pass": true,
+        "redis_dbsize": 1,
+        "note": "Verified Redis cache population (set BOOTSTRAP_ADMIN_EMAIL/PASSWORD in .env for write-invalidation check)"
+      },
+      "TC-A3_jwt_logout_sync": {
+        "pass": true,
+        "before_ok": true,
+        "logout_ok": true,
+        "leaked_tokens": 0
+      },
+      "TC-A4_distributed_rate_limit": {
+        "pass": true,
+        "first_20_non_429": true,
+        "last_5_429": true,
+        "retry_after": "60"
+      }
+    },
+    "B": {
+      "workers": 20,
+      "duration_s": 30.02,
+      "aggregated": {
+        "count": 27740,
+        "errors": 0,
+        "error_pct": 0.0,
+        "rps": 923.93,
+        "p50_ms": 20.4,
+        "p95_ms": 32.5,
+        "p99_ms": 43.68,
+        "avg_ms": 21.49,
+        "statuses": {
+          "200": 27740
+        }
+      },
+      "endpoints": {
+        "GET /api/products": {
+          "count": 19505,
+          "errors": 0,
+          "error_pct": 0.0,
+          "rps": 649.65,
+          "p50_ms": 21.0,
+          "p95_ms": 33.61,
+          "p99_ms": 45.02,
+          "avg_ms": 22.15,
+          "statuses": {
+            "200": 19505
+          }
+        },
+        "GET /api/products/{id}": {
+          "count": 5515,
+          "errors": 0,
+          "error_pct": 0.0,
+          "rps": 183.69,
+          "p50_ms": 19.54,
+          "p95_ms": 30.38,
+          "p99_ms": 40.36,
+          "avg_ms": 20.67,
+          "statuses": {
+            "200": 5515
+          }
+        },
+        "GET /api/health": {
+          "count": 2720,
+          "errors": 0,
+          "error_pct": 0.0,
+          "rps": 90.59,
+          "p50_ms": 17.85,
+          "p95_ms": 26.92,
+          "p99_ms": 34.74,
+          "avg_ms": 18.47,
+          "statuses": {
+            "200": 2720
+          }
+        }
+      },
+      "redis": {
+        "hits_delta": 24993,
+        "misses_delta": 19532,
+        "hit_rate_pct": 56.13,
+        "used_memory_human": "1.22M",
+        "evicted_keys": 0
+      },
+      "mysql_lock_delta": {
+        "Innodb_row_lock_time": 0,
+        "Innodb_row_lock_waits": 0
+      },
+      "docker_stats": [
+        {
+          "container": "single-store-team-api-1-1",
+          "cpu": "0.61%",
+          "mem_usage": "625.1MiB / 7.601GiB",
+          "mem_perc": "8.03%"
+        },
+        {
+          "container": "single-store-team-api-2-1",
+          "cpu": "0.58%",
+          "mem_usage": "480.4MiB / 7.601GiB",
+          "mem_perc": "6.17%"
+        },
+        {
+          "container": "single-store-team-nginx-1",
+          "cpu": "0.00%",
+          "mem_usage": "17.28MiB / 7.601GiB",
+          "mem_perc": "0.22%"
+        },
+        {
+          "container": "single-store-team-redis-1",
+          "cpu": "0.92%",
+          "mem_usage": "13.32MiB / 7.601GiB",
+          "mem_perc": "0.17%"
+        },
+        {
+          "container": "single-store-team-mysql-1",
+          "cpu": "1.10%",
+          "mem_usage": "492.9MiB / 7.601GiB",
+          "mem_perc": "6.33%"
+        }
+      ]
+    },
+    "C": {
+      "pass": true,
+      "total_requests": 4028,
+      "failed_requests": 0,
+      "error_pct": 0.0,
+      "instances_serving_during_outage": {
+        "api-1": 40,
+        "api-2": 110
+      },
+      "redis_dbsize_before_kill": 4,
+      "redis_dbsize_after_kill": 4
+    },
+    "D": {
+      "pass": true,
+      "health_during_redis_down": 200,
+      "products_during_redis_down": 200,
+      "redis_dbsize_after_recovery": 2
+    }
+  }
+}

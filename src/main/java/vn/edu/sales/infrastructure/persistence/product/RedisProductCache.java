@@ -46,7 +46,11 @@ public class RedisProductCache implements ProductCache {
         String key = null;
         try {
             String gen = redis.opsForValue().get(PAGES_GEN_KEY);
-            String generation = gen == null ? "0" : gen;
+            if (gen == null) {
+                redis.opsForValue().setIfAbsent(PAGES_GEN_KEY, "0");
+                gen = "0";
+            }
+            String generation = gen;
             String encodedQuery = Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(normalizedQuery.getBytes(StandardCharsets.UTF_8));
             key = PAGE_KEY_PREFIX + generation + ":" + encodedQuery + ":" + page + ":" + size;
