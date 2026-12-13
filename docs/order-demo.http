@@ -129,8 +129,8 @@ Authorization: Bearer {{c8AdminToken}}
 ### 19. CONC-03: A orders with an Idempotency-Key (fresh product id keeps the key unique per run), stock 10 -> 9
 POST {{base}}/api/orders
 Authorization: Bearer {{c8CustomerAToken}}
-Content-Type: application/json
 Idempotency-Key: c8-demo-{{c8ProductId}}
+Content-Type: application/json
 
 {"recipientName":"Nguyễn Văn Khách","recipientPhone":"0901234567","shippingAddress":"Số 1 Đại học Quốc gia Hà Nội","items":[{"productId":{{c8ProductId}},"quantity":1}]}
 
@@ -139,8 +139,8 @@ Idempotency-Key: c8-demo-{{c8ProductId}}
 ### 20. CONC-03: client timed out and retries with the SAME key: old order, 200, no second sale
 POST {{base}}/api/orders
 Authorization: Bearer {{c8CustomerAToken}}
-Content-Type: application/json
 Idempotency-Key: c8-demo-{{c8ProductId}}
+Content-Type: application/json
 
 {"recipientName":"Nguyễn Văn Khách","recipientPhone":"0901234567","shippingAddress":"Số 1 Đại học Quốc gia Hà Nội","items":[{"productId":{{c8ProductId}},"quantity":1}]}
 
@@ -154,8 +154,8 @@ GET {{base}}/api/products/{{c8ProductId}}
 ### 22. CONC-03: same key with a different body is rejected: 422
 POST {{base}}/api/orders
 Authorization: Bearer {{c8CustomerAToken}}
-Content-Type: application/json
 Idempotency-Key: c8-demo-{{c8ProductId}}
+Content-Type: application/json
 
 {"recipientName":"Nguyễn Văn Khách","recipientPhone":"0901234567","shippingAddress":"Số 1 Đại học Quốc gia Hà Nội","items":[{"productId":{{c8ProductId}},"quantity":3}]}
 

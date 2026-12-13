@@ -52,7 +52,7 @@ class OpenApiContractTest(unittest.TestCase):
                 expected[(prefix + suffix, method)] = codes.get(status.group(1), "200") if status else "200"
         actual = {(p, m): op for p, m, op in operations()}
         self.assertEqual(set(actual), set(expected))
-        self.assertEqual(len(actual), 28)
+        self.assertEqual(len(actual), 31)
         for key, status in expected.items():
             self.assertIn(status, actual[key]["responses"], key)
 
@@ -83,24 +83,28 @@ class OpenApiContractTest(unittest.TestCase):
 
     def test_roles_match_security_config(self):
         for path, method, op in operations():
-            public = path.startswith("/api/auth/") or path == "/api/health" or (
+            # SecurityConfig: logout and logout-all need a token (any role); the rest of /api/auth/** is public.
+            logout = path in ("/api/auth/logout", "/api/auth/logout-all")
+            public = (path.startswith("/api/auth/") and not logout) or path == "/api/health" or (
                 method == "get" and path.startswith("/api/products"))
             if public:
                 self.assertEqual(op["security"], [])
                 self.assertEqual(op["x-roles"], [])
             else:
                 self.assertEqual(op["security"], [{"bearerAuth": []}])
-                role = (["CUSTOMER", "ADMIN"] if path.startswith("/api/users/")
+                role = (["CUSTOMER", "ADMIN"] if path.startswith("/api/users/") or logout
                         else ["ADMIN"] if path.startswith(("/api/admin/", "/api/products"))
                         else ["CUSTOMER"])
                 self.assertEqual(op["x-roles"], role, (method, path))
                 self.assertIn("401", op["responses"])
-                self.assertIn("403", op["responses"])
+                if not logout:  # authenticated() with any role never answers 403
+                    self.assertIn("403", op["responses"])
 
     def test_enums_match_source(self):
         for name in ("Role", "ProductStatus", "OrderStatus"):
             path = JAVA / "vn/edu/sales/domain/model" / (name + ".java")
-            body = path.read_text(encoding="utf-8").split("{", 1)[1].split("}", 1)[0]
+            # Constants end at the first ";" when the enum also declares methods (OrderStatus.canTransitionTo).
+            body = re.split(r"[;}]", path.read_text(encoding="utf-8").split("{", 1)[1], maxsplit=1)[0]
             self.assertEqual(SPEC["components"]["schemas"][name]["enum"],
                              re.findall(r"\b[A-Z][A-Z_]+\b", body))
         self.assertNotIn("/api/user/me", SPEC["paths"])
