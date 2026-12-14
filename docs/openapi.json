@@ -168,6 +168,66 @@
         }
       }
     },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logout",
+        "summary": "Đăng xuất token hiện tại",
+        "description": "Quyền: AUTHENTICATED (CUSTOMER hoặc ADMIN). Thu hồi JWT đang dùng (theo jti); gọi lại với token đó sẽ nhận 401. Token khác của cùng tài khoản vẫn dùng được.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "CUSTOMER",
+          "ADMIN"
+        ],
+        "responses": {
+          "204": {
+            "description": "Thành công, không có response body."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/DatabaseError"
+          }
+        }
+      }
+    },
+    "/api/auth/logout-all": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logoutAll",
+        "summary": "Đăng xuất mọi thiết bị",
+        "description": "Quyền: AUTHENTICATED (CUSTOMER hoặc ADMIN). Thu hồi mọi JWT của tài khoản phát trước thời điểm gọi, kể cả token đang dùng.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "CUSTOMER",
+          "ADMIN"
+        ],
+        "responses": {
+          "204": {
+            "description": "Thành công, không có response body."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/DatabaseError"
+          }
+        }
+      }
+    },
     "/api/users/me": {
       "get": {
         "tags": [
@@ -993,7 +1053,7 @@
         ],
         "operationId": "checkout",
         "summary": "Tạo đơn từ toàn bộ giỏ",
-        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409.",
+        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After.",
         "security": [
           {
             "bearerAuth": []
@@ -1003,6 +1063,27 @@
           "CUSTOMER"
         ],
         "responses": {
+          "200": {
+            "description": "Gửi lại cùng Idempotency-Key: trả đơn đã tạo lần đầu, không tạo đơn mới.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "Luôn là true khi đơn được trả lại từ lần gửi trước.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Đã tạo.",
             "content": {
@@ -1026,10 +1107,47 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "Hết hàng, giỏ trống, sai dữ liệu nghiệp vụ (BUSINESS_CONFLICT), hoặc yêu cầu cùng Idempotency-Key đang chạy (REQUEST_IN_PROGRESS, có Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "outOfStock": {
+                    "summary": "Hết hàng",
+                    "value": {
+                      "timestamp": "2026-10-27T03:30:00Z",
+                      "status": 409,
+                      "code": "BUSINESS_CONFLICT",
+                      "message": "Không đủ tồn kho cho sản phẩm: Demo",
+                      "path": "/api/cart/checkout",
+                      "fields": null
+                    }
+                  },
+                  "inProgress": {
+                    "summary": "Cùng key đang được xử lý",
+                    "value": {
+                      "timestamp": "2026-10-27T03:30:00Z",
+                      "status": 409,
+                      "code": "REQUEST_IN_PROGRESS",
+                      "message": "Yêu cầu với Idempotency-Key này đang được xử lý; vui lòng gửi lại sau",
+                      "path": "/api/cart/checkout",
+                      "fields": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/IdempotencyKeyReused"
           },
           "500": {
             "$ref": "#/components/responses/DatabaseError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         },
         "requestBody": {
@@ -1046,7 +1164,12 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
       }
     },
     "/api/orders": {
@@ -1056,7 +1179,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Đặt đơn trực tiếp",
-        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Không có idempotency key.",
+        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After.",
         "security": [
           {
             "bearerAuth": []
@@ -1066,6 +1189,27 @@
           "CUSTOMER"
         ],
         "responses": {
+          "200": {
+            "description": "Gửi lại cùng Idempotency-Key: trả đơn đã tạo lần đầu, không tạo đơn mới.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "Luôn là true khi đơn được trả lại từ lần gửi trước.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Đã tạo.",
             "content": {
@@ -1089,10 +1233,47 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "Hết hàng, giỏ trống, sai dữ liệu nghiệp vụ (BUSINESS_CONFLICT), hoặc yêu cầu cùng Idempotency-Key đang chạy (REQUEST_IN_PROGRESS, có Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "outOfStock": {
+                    "summary": "Hết hàng",
+                    "value": {
+                      "timestamp": "2026-10-27T03:30:00Z",
+                      "status": 409,
+                      "code": "BUSINESS_CONFLICT",
+                      "message": "Không đủ tồn kho cho sản phẩm: Demo",
+                      "path": "/api/orders",
+                      "fields": null
+                    }
+                  },
+                  "inProgress": {
+                    "summary": "Cùng key đang được xử lý",
+                    "value": {
+                      "timestamp": "2026-10-27T03:30:00Z",
+                      "status": 409,
+                      "code": "REQUEST_IN_PROGRESS",
+                      "message": "Yêu cầu với Idempotency-Key này đang được xử lý; vui lòng gửi lại sau",
+                      "path": "/api/orders",
+                      "fields": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/IdempotencyKeyReused"
           },
           "500": {
             "$ref": "#/components/responses/DatabaseError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         },
         "requestBody": {
@@ -1115,7 +1296,12 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
       }
     },
     "/api/orders/me": {
@@ -1302,7 +1488,7 @@
         ],
         "operationId": "cancelMyOrder",
         "summary": "Hủy đơn PENDING của mình",
-        "description": "Quyền: CUSTOMER. Chỉ PENDING; hoàn kho và ghi SALE_REVERSAL cùng transaction. Hủy lại trả 409, không hoàn lần hai.",
+        "description": "Quyền: CUSTOMER. Chỉ hủy được đơn PENDING của mình; hoàn kho và ghi SALE_REVERSAL cùng transaction. Idempotent: hủy lại đơn đã CANCELLED trả 200 cùng đơn đó, không hoàn kho lần hai (gửi lại an toàn sau timeout). Đơn đã CONFIRMED trở đi trả 409 BUSINESS_CONFLICT. Chờ khóa quá placement-timeout (mặc định 10 s) trả 503 + Retry-After.",
         "security": [
           {
             "bearerAuth": []
@@ -1339,6 +1525,9 @@
           },
           "500": {
             "$ref": "#/components/responses/DatabaseError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         },
         "parameters": [
@@ -1526,7 +1715,7 @@
         ],
         "operationId": "changeOrderStatus",
         "summary": "Đổi trạng thái đơn",
-        "description": "Quyền: ADMIN. PENDING → CONFIRMED/CANCELLED; CONFIRMED → SHIPPING/CANCELLED; SHIPPING → COMPLETED. COMPLETED/CANCELLED không chuyển tiếp. Gửi cùng status là no-op 200. Hủy hoàn kho đúng một lần. Enum đúng là COMPLETED và CANCELLED.",
+        "description": "Quyền: ADMIN. PENDING → CONFIRMED/CANCELLED; CONFIRMED → SHIPPING/CANCELLED; SHIPPING → COMPLETED. COMPLETED/CANCELLED không chuyển tiếp. Gửi đúng trạng thái hiện tại là no-op 200 (kể cả khi expectedStatus đã cũ). Hủy hoàn kho đúng một lần. expectedStatus tùy chọn: trạng thái admin đang nhìn thấy; nếu đơn đã sang trạng thái khác thì 409 ORDER_STATE_CHANGED, đơn không đổi, cần tải lại. reason tùy chọn, ghi vào lịch sử trạng thái. Chờ khóa quá placement-timeout trả 503 + Retry-After.",
         "security": [
           {
             "bearerAuth": []
@@ -1559,10 +1748,44 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "Sai bước chuyển trạng thái (BUSINESS_CONFLICT) hoặc đơn đã khác expectedStatus (ORDER_STATE_CHANGED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "invalidTransition": {
+                    "summary": "Sai bước chuyển",
+                    "value": {
+                      "timestamp": "2026-10-27T03:30:00Z",
+                      "status": 409,
+                      "code": "BUSINESS_CONFLICT",
+                      "message": "Không thể chuyển trạng thái từ SHIPPING sang CANCELLED",
+                      "path": "/api/admin/orders/1/status",
+                      "fields": null
+                    }
+                  },
+                  "stateChanged": {
+                    "summary": "Đơn đã đổi so với trang admin đang xem",
+                    "value": {
+                      "timestamp": "2026-10-27T03:30:00Z",
+                      "status": 409,
+                      "code": "ORDER_STATE_CHANGED",
+                      "message": "Đơn hàng đang ở trạng thái CONFIRMED, không còn PENDING; vui lòng tải lại trước khi thao tác",
+                      "path": "/api/admin/orders/1/status",
+                      "fields": null
+                    }
+                  }
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/DatabaseError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         },
         "parameters": [
@@ -1584,11 +1807,90 @@
                 "$ref": "#/components/schemas/UpdateOrderStatusRequest"
               },
               "example": {
-                "status": "CONFIRMED"
+                "status": "CANCELLED",
+                "expectedStatus": "PENDING",
+                "reason": "Khách gọi điện yêu cầu hủy"
               }
             }
           }
         }
+      }
+    },
+    "/api/admin/orders/{id}/history": {
+      "get": {
+        "tags": [
+          "Admin orders"
+        ],
+        "operationId": "orderStatusHistory",
+        "summary": "Lịch sử trạng thái đơn",
+        "description": "Quyền: ADMIN. Ai đổi trạng thái, lúc nào, từ → đến, lý do; cũ nhất trước. Mục đầu là lúc khách đặt đơn (lấy từ chính đơn). Các lần đổi trước khi có bảng order_status_history (migration V4) không có trong lịch sử.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "ADMIN"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderStatusChange"
+                  }
+                },
+                "example": [
+                  {
+                    "fromStatus": null,
+                    "toStatus": "PENDING",
+                    "actorType": "CUSTOMER",
+                    "actorUserId": 2,
+                    "reason": null,
+                    "changedAt": "2026-12-11T08:11:39.055426"
+                  },
+                  {
+                    "fromStatus": "PENDING",
+                    "toStatus": "CONFIRMED",
+                    "actorType": "ADMIN",
+                    "actorUserId": 1,
+                    "reason": "Đã gọi khách",
+                    "changedAt": "2026-12-11T08:11:39.101016"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/DatabaseError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
       }
     }
   },
@@ -1651,6 +1953,19 @@
           "default": ""
         },
         "description": "Tìm chứa chuỗi theo tên hoặc SKU, không phân biệt hoa thường, trim khoảng trắng."
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "description": "Tùy chọn. Mỗi lần đặt hàng sinh 1 key (ví dụ UUID). Gửi lại cùng key sau lỗi mạng, timeout, 503 hoặc 409 REQUEST_IN_PROGRESS sẽ nhận lại đơn cũ (200 + Idempotent-Replayed: true) thay vì tạo đơn mới. Key được nhớ 24 giờ, theo từng khách.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "example": "7f9c2ba4-e88f-4c2b-9f6e-1b2d3c4d5e6f"
       }
     },
     "schemas": {
@@ -2280,6 +2595,21 @@
         "properties": {
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
+          },
+          "expectedStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ],
+            "nullable": true,
+            "description": "Tùy chọn. Trạng thái admin đang thấy; lệch trạng thái hiện tại thì 409 ORDER_STATE_CHANGED."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 255,
+            "nullable": true,
+            "description": "Tùy chọn. Lý do, ghi vào lịch sử trạng thái (đã trim)."
           }
         }
       },
@@ -2340,7 +2670,7 @@
             "type": "string",
             "enum": [
               "OPENING_BALANCE",
-            "PURCHASE",
+              "PURCHASE",
               "SALE",
               "SALE_REVERSAL",
               "ADJUSTMENT_IN",
@@ -2451,6 +2781,54 @@
             "example": "base"
           }
         }
+      },
+      "OrderActor": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER",
+          "ADMIN",
+          "SYSTEM"
+        ],
+        "description": "SYSTEM là job tự hủy đơn PENDING quá hạn."
+      },
+      "OrderStatusChange": {
+        "type": "object",
+        "required": [
+          "toStatus",
+          "actorType",
+          "changedAt"
+        ],
+        "properties": {
+          "fromStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ],
+            "nullable": true,
+            "description": "null ở mục đầu tiên (lúc đặt đơn)."
+          },
+          "toStatus": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "actorType": {
+            "$ref": "#/components/schemas/OrderActor"
+          },
+          "actorUserId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "null khi actorType là SYSTEM."
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     },
     "responses": {
@@ -2556,6 +2934,51 @@
               "status": 500,
               "code": "DATABASE_ERROR",
               "message": "Không thể truy cập database (500).",
+              "path": "/api/orders",
+              "fields": null
+            }
+          }
+        }
+      },
+      "ServiceBusy": {
+        "description": "Hệ thống bận: hết thời gian transaction hoặc DB không sẵn sàng; đã rollback toàn bộ, gửi lại sau Retry-After giây (503).",
+        "headers": {
+          "Retry-After": {
+            "description": "Số giây nên chờ trước khi gửi lại.",
+            "schema": {
+              "type": "integer",
+              "example": 1
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "timestamp": "2026-10-27T03:30:00Z",
+              "status": 503,
+              "code": "SERVICE_BUSY",
+              "message": "Hệ thống đang bận, yêu cầu chưa được thực hiện; vui lòng gửi lại sau",
+              "path": "/api/orders/1/cancel",
+              "fields": null
+            }
+          }
+        }
+      },
+      "IdempotencyKeyReused": {
+        "description": "Idempotency-Key đã dùng cho một yêu cầu có nội dung khác (422); tạo key mới.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "timestamp": "2026-10-27T03:30:00Z",
+              "status": 422,
+              "code": "IDEMPOTENCY_KEY_REUSED",
+              "message": "Idempotency-Key này đã được dùng cho một yêu cầu khác; hãy tạo key mới",
               "path": "/api/orders",
               "fields": null
             }
