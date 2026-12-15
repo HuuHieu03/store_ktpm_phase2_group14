@@ -109,9 +109,16 @@ API chỉ đọc/ghi primary, giống `compose.replication.yaml`.
   nhất → `{pha}_replication.csv`.
 - **Khôi phục:** dump replica lúc không tải, nạp vào schema `restore_check` trên primary với
   `sql_log_bin=0` (không chép sang replica), so `CHECKSUM TABLE`, rồi xoá.
-- **Failover:** mỗi đơn 201 được ghi vào `failover_30_acks.tsv` (id, thời điểm). Sau pha, runner đếm các đơn
-  201 trước lúc kill mà replica không có. Chép bất đồng bộ nên con số này có thể > 0; đó là kết quả cần báo cáo.
-  Log API sau failover ở `api_after_failover.log`, log replica ở `replica_mysqld.log`.
+- **Nâng replica:** dừng nhận binlog (`STOP REPLICA IO_THREAD`), chờ replica áp dụng hết relay log đã nhận, rồi
+  mới `RESET REPLICA ALL` và tắt `read_only`. `RESET` xoá relay log: lần chạy Kaggle đầu (commit `e388048`)
+  reset ngay khi replica đang chậm khoảng 3 s nên mất 210 đơn đã trả 201. Runner ghi số giao dịch còn tồn đọng
+  lúc nâng và thời gian áp dụng nốt.
+- **Failover:** mỗi đơn 201 được ghi vào `failover_30_acks.tsv` (id, thời điểm). Ngay sau khi nâng, trước khi
+  API mới ghi gì, runner chụp danh sách mã đơn trên replica rồi đếm các đơn API cũ đã trả 201 mà replica không có
+  (đếm sau thì sai, vì primary mới cấp lại đúng các mã đã mất). Mã đơn trả 201 hai lần cũng được đếm riêng làm
+  bằng chứng thứ hai. RTO tính tới đơn 201 đầu tiên của API mới. Chép bất đồng bộ nên số đơn mất vẫn có thể > 0
+  (primary chết trước khi gửi binlog); đó là kết quả cần báo cáo. Log API sau failover ở
+  `api_after_failover.log`, log replica ở `replica_mysqld.log`.
 - `LOAD_SMOKE_ONLY=1` vẫn chạy **đủ 5 pha** nhưng ngắn (10 user, 25 s; failover 45 s, kill ở giây 15) để thử
   khả thi cả bước failover.
 - Giới hạn: hai `mysqld`, API và Locust chung một máy Kaggle; độ trễ và RTO chỉ cho xu hướng, không phải số của
@@ -122,7 +129,11 @@ Kiểm tra trên Docker local (không cần Kaggle):
 ```bash
 docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
 python3 scripts/verify_replication.py              # replication, chặn ghi, checksum, backup + khôi phục
-python3 scripts/verify_replication.py --failover   # thêm diễn tập mất primary (đổi stack đang chạy)
+# Diễn tập mất primary (đổi stack đang chạy). Script ghi 5 user/giây, vượt giới hạn đăng ký 20/phút,
+# nên stack phải chạy với AUTH_RATE_LIMIT_ENABLED=false (thêm vào .env rồi `up` lại):
+python3 scripts/verify_replication.py --failover
+# hoặc cho replica chậm 10 s trước khi giết primary, để thấy bước nâng áp dụng nốt relay log:
+python3 scripts/verify_replication.py --failover --replica-lag 10
 ```
 
 **Commit minh chứng:** `.gitignore` có `*.log`, nên `api.log` và `*_locust.log` phải thêm bằng

@@ -118,8 +118,9 @@ class ReportTest(unittest.TestCase):
                 "backup_on_30": {"users": 30, "duration_seconds": 60, "exit_code": 0, "replication": lag,
                                  "backup": {"dumps": 12, "avg_seconds": 2.1, "max_seconds": 3.4, "bytes": 2048}},
                 "failover_30": {"users": 30, "duration_seconds": 120, "exit_code": 1, "failover": {
-                    "kill_after_seconds": 40, "promote_seconds": 0.3, "api_ready_seconds": 24.5,
-                    "rto_seconds": 25.1, "acknowledged_before_kill": 900, "lost_acknowledged_orders": 0,
+                    "kill_after_seconds": 40, "pending_at_promote": 210, "apply_seconds": 2.8,
+                    "promote_seconds": 3.1, "api_ready_seconds": 24.5, "rto_seconds": 25.1,
+                    "acknowledged_old_primary": 902, "lost_acknowledged_orders": 0, "reused_order_ids": 0,
                     "acknowledged_after_kill": 1500, "ok": True,
                     "stock_integrity": {"products_checked": 100, "inconsistent_products": 0, "ok": True}}},
             }
@@ -146,7 +147,7 @@ class ReportTest(unittest.TestCase):
             self.assertIn("| repl_hotspot_100 (replica) | 1000000 | 500 | 500 | 498 | 999500 | 999500 | OK |", report)
             self.assertIn("| backup_on_30 | 12 | 2.1 | 3.4 | 2048 | 40.0 | 45.0 |", report)
             self.assertIn("Khôi phục vào schema trống: 3.5 s.", report)
-            self.assertIn("| failover_30 | 40 | 0.3 | 24.5 | 25.1 | 900 | 0 | 1500 | OK (100 SP) | OK |", report)
+            self.assertIn("| failover_30 | 40 | 210 | 2.8 | 3.1 | 24.5 | 25.1 | 902 | 0 | 0 | 1500 | OK (100 SP) | OK |", report)
             self.assertIn("`replica_mysqld.log`", report)
 
     def test_declared_phase_without_csv_is_not_silently_omitted(self):

@@ -36,8 +36,9 @@ SCENARIO_NOTES = {
         "- Độ trễ replica đo bằng heartbeat: runner ghi một mốc mới lên primary mỗi 100 ms, mỗi 500 ms đọc mốc "
         "trên replica; trễ = mốc cũ nhất replica chưa áp dụng đã chờ bao lâu (0 = replica có mốc mới nhất). "
         "Replica tranh CPU với API, primary và Locust.",
-        "- Pha `failover_*`: giữa pha runner `kill -9` primary, nâng replica lên (`STOP REPLICA; RESET REPLICA ALL`; "
-        "tắt `read_only`) rồi khởi động lại API trỏ sang replica. Lỗi trong khoảng gián đoạn là kỳ vọng, "
+        "- Pha `failover_*`: giữa pha runner `kill -9` primary, nâng replica lên (dừng nhận binlog, áp dụng hết "
+        "relay log đã nhận, rồi mới `RESET REPLICA ALL` và tắt `read_only`) rồi khởi động lại API trỏ sang "
+        "replica. Lỗi trong khoảng gián đoạn là kỳ vọng, "
         "và `api.log` (API cũ) có lỗi `Communications link failure` sau lúc kill; API mới ghi vào "
         "`api_after_failover.log`.",
     ],
@@ -137,20 +138,25 @@ def replication_sections(metadata, results):
             "",
             "## Failover: mất primary giữa lúc đặt hàng",
             "",
-            "`RTO` = từ lúc `kill -9` primary tới đơn 201 đầu tiên sau đó. `Mất` = đơn đã trả 201 trước lúc kill "
-            "nhưng không có trên replica được nâng lên (RPO, tính bằng số đơn). Chép bất đồng bộ nên `Mất` > 0 "
-            "là có thể, không phải lỗi của runner.",
+            "`RTO` = từ lúc `kill -9` primary tới đơn 201 đầu tiên của API mới. `Tồn đọng` = số giao dịch "
+            "replica đã nhận nhưng chưa áp dụng lúc bắt đầu nâng (replica chậm bao nhiêu), `Áp dụng nốt` = thời "
+            "gian áp dụng hết chúng trước khi reset. `Mất` = đơn API cũ đã trả 201 nhưng không có trên replica "
+            "được nâng lên, đếm ngay sau khi nâng, trước khi API mới ghi gì (RPO, tính bằng số đơn). "
+            "`Cấp lại` = mã đơn trả 201 hai lần: primary mới cấp lại mã của một đơn nó không nhận được, "
+            "dấu hiệu mất đơn độc lập với cột `Mất`. Chép bất đồng bộ nên `Mất` > 0 là có thể khi primary chết "
+            "trước khi kịp gửi binlog.",
             "",
-            "| Pha | Kill sau giây | Nâng replica s | API sẵn sàng s | RTO s | 201 trước kill | Mất | "
-            "201 sau kill | Kho sau failover | Kết quả |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|---|---|",
+            "| Pha | Kill sau giây | Tồn đọng | Áp dụng nốt s | Nâng replica s | API sẵn sàng s | RTO s | "
+            "201 từ primary cũ | Mất | Cấp lại | 201 sau failover | Kho sau failover | Kết quả |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|",
         ]
         for phase, row in failover:
             stock = row.get("stock_integrity", {})
-            lines.append(f"| {phase} | {row.get('kill_after_seconds')} | {row.get('promote_seconds')} | "
-                         f"{row.get('api_ready_seconds')} | {row.get('rto_seconds')} | "
-                         f"{row.get('acknowledged_before_kill')} | {row.get('lost_acknowledged_orders')} | "
-                         f"{row.get('acknowledged_after_kill')} | "
+            cells = [row.get(key, "–") for key in (
+                "kill_after_seconds", "pending_at_promote", "apply_seconds", "promote_seconds",
+                "api_ready_seconds", "rto_seconds", "acknowledged_old_primary", "lost_acknowledged_orders",
+                "reused_order_ids", "acknowledged_after_kill")]
+            lines.append(f"| {phase} | " + " | ".join(str(cell) for cell in cells) + " | "
                          f"{'OK' if stock.get('ok') else 'FAIL'} ({stock.get('products_checked')} SP) | "
                          f"{'OK' if row.get('ok') else 'KHÔNG'} |")
     return lines

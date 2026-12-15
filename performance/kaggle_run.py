@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -770,31 +771,75 @@ def kill_primary():
     return killed_at
 
 
-def promote_replica():
-    replica_sql("STOP REPLICA; RESET REPLICA ALL; SET GLOBAL super_read_only=OFF; SET GLOBAL read_only=OFF")
+def gtid_count(gtid_set):
+    """Number of transactions in a GTID set such as 'uuid:1-5:9,uuid2:3'."""
+    total = 0
+    for member in gtid_set.replace("\\n", "").replace("\n", "").split(","):
+        for interval in member.strip().split(":")[1:]:
+            low, _, high = interval.partition("-")
+            total += int(high or low) - int(low) + 1
+    return total
 
 
-def failover_result(ack_path, killed_at, promoted_at, api_ready_at):
-    """RTO = first acknowledged order after the kill; RPO = acknowledged orders missing on the new primary."""
+def promote_replica(timeout=300):
+    """Make the replica a writable primary without dropping what it already received.
+
+    RESET REPLICA ALL deletes the relay log. Resetting while the applier is behind throws away
+    transactions the primary had already acknowledged (first Kaggle run: 210 orders), so the replica
+    first stops fetching, applies its whole relay log, and only then is reset. Returns how many
+    received transactions were still unapplied at that moment and how long applying them took."""
+    replica_sql("STOP REPLICA IO_THREAD")
+    received = replica_sql("SELECT RECEIVED_TRANSACTION_SET FROM performance_schema.replication_connection_status"
+                           ).replace("\\n", "").replace("\n", "")
+    pending = gtid_count(replica_sql(f"SELECT GTID_SUBTRACT('{received}', @@GLOBAL.gtid_executed)"))
+    replica_sql("START REPLICA SQL_THREAD")  # no-op unless the applier had stopped
+    started = time.monotonic()
+    complete = False
+    while time.monotonic() - started < timeout:
+        if replica_sql(f"SELECT WAIT_FOR_EXECUTED_GTID_SET('{received}', 1)") == "0":
+            complete = True
+            break
+        # A transaction cut off by the kill is listed as received but can never be applied.
+        if "read all relay log" in replica_status().get("Replica_SQL_Running_State", ""):
+            break
+    replica_sql("STOP REPLICA")  # waits for the applier workers to finish what they were given
+    applied_seconds = round(time.monotonic() - started, 2)
+    unapplied = gtid_count(replica_sql(f"SELECT GTID_SUBTRACT('{received}', @@GLOBAL.gtid_executed)"))
+    replica_sql("RESET REPLICA ALL; SET GLOBAL super_read_only=OFF; SET GLOBAL read_only=OFF")
+    return {"pending_at_promote": pending, "apply_seconds": applied_seconds,
+            "relay_log_applied": complete, "received_but_unapplied": unapplied}
+
+
+def promoted_order_ids():
+    """Order ids on the promoted replica, read before any new API writes to it (ids get reused after)."""
+    return {int(value) for value in replica_sql("SELECT id FROM single_store_team.orders").split()}
+
+
+def failover_result(ack_path, killed_at, promoted_at, relaunched_at, api_ready_at, present_ids):
+    """RTO and RPO of one failover from the acknowledgement log of locustfile_failover.py.
+
+    Every 201 logged before the new API was launched came from the old primary (some arrive a few ms
+    after the kill, for requests committed just before it); every one of those must be in `present_ids`,
+    the promoted replica's orders before the new API wrote anything. RTO runs from the kill to the first
+    201 of the new API. An order id acknowledged twice means the new primary handed out an id whose
+    original order it never received: an independent sign of lost orders."""
     acks = []
     if ack_path.is_file():
         for line in ack_path.read_text(encoding="utf-8").splitlines():
             order_id, _, at = line.partition("\t")
             if order_id.isdigit():
                 acks.append((int(order_id), float(at)))
-    before = [order_id for order_id, at in acks if at <= killed_at]
-    after = [at for _, at in acks if at > killed_at]
-    present = set()
-    for start in range(0, len(before), 1000):
-        chunk = ",".join(str(order_id) for order_id in before[start:start + 1000])
-        present.update(int(value) for value in replica_sql(
-            f"SELECT id FROM single_store_team.orders WHERE id IN ({chunk})").split())
-    lost = [order_id for order_id in before if order_id not in present]
-    return {"acknowledged_before_kill": len(before), "acknowledged_after_kill": len(after),
+    old_primary = [order_id for order_id, at in acks if at <= relaunched_at]
+    new_primary = [at for _, at in acks if at > relaunched_at]
+    lost = sorted(order_id for order_id in old_primary if order_id not in present_ids)
+    reused = sorted({order_id for order_id, count in Counter(order_id for order_id, _ in acks).items() if count > 1})
+    return {"acknowledged_before_kill": sum(1 for _, at in acks if at <= killed_at),
+            "acknowledged_old_primary": len(old_primary), "acknowledged_after_kill": len(new_primary),
             "lost_acknowledged_orders": len(lost), "lost_order_ids_sample": lost[:20],
+            "reused_order_ids": len(reused), "reused_order_ids_sample": reused[:20],
             "promote_seconds": round(promoted_at - killed_at, 2),
             "api_ready_seconds": round(api_ready_at - killed_at, 2) if api_ready_at else None,
-            "rto_seconds": round(min(after) - killed_at, 2) if after else None}
+            "rto_seconds": round(min(new_primary) - killed_at, 2) if new_primary else None}
 
 
 def run_replication(run_dir, metadata, admin_email, admin_password, api, relaunch):
@@ -845,11 +890,14 @@ def run_replication(run_dir, metadata, admin_email, admin_password, api, relaunc
                 time.sleep(kill_after)
                 failover["killed_at"] = kill_primary()
                 print(f"Primary killed at +{kill_after}s; promoting the replica", flush=True)
-                promote_replica()
+                failover["promotion"] = promote_replica()
                 failover["promoted_at"] = time.time()
+                failover["present_ids"] = promoted_order_ids()
+                print(f"Replica promoted: {failover['promotion']}", flush=True)
                 stop_process(api["process"])
                 api["log"].close()
                 env = {**relaunch["env"], "DB_URL": database_url(REPLICA_PORT)}
+                failover["relaunched_at"] = time.time()
                 api["process"], api["log"] = launch_api(run_dir, relaunch["jar"], env, "api_after_failover.log")
                 failover["api_ready_at"] = time.time()
                 print(f"API restarted on the promoted replica after "
@@ -872,10 +920,13 @@ def run_replication(run_dir, metadata, admin_email, admin_password, api, relaunc
                 "bytes": Path("/tmp/replica-backup-0.sql.gz").stat().st_size if durations else None}
         if phase.startswith("failover"):
             phase_metadata["failover"] = failover_result(
-                ack_path, failover["killed_at"], failover["promoted_at"], failover.get("api_ready_at"))
+                ack_path, failover["killed_at"], failover["promoted_at"], failover["relaunched_at"],
+                failover.get("api_ready_at"), failover["present_ids"])
+            phase_metadata["failover"].update(failover["promotion"])
             phase_metadata["failover"]["kill_after_seconds"] = kill_after
             phase_metadata["failover"]["stock_integrity"] = load_product_integrity(replica_sql)
             phase_metadata["failover"]["ok"] = (phase_metadata["failover"]["lost_acknowledged_orders"] == 0
+                                                and phase_metadata["failover"]["reused_order_ids"] == 0
                                                 and phase_metadata["failover"]["stock_integrity"]["ok"])
         else:
             if hot_product_id is not None:

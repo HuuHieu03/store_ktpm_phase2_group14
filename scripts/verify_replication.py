@@ -187,31 +187,79 @@ class Writer(threading.Thread):
     def __init__(self, base_url, interval=0.2):
         super().__init__(daemon=True)
         self.base_url, self.interval = base_url, interval
-        self.acknowledged, self.failed = [], 0
+        self.acknowledged, self.failed, self.rate_limited = [], 0, 0
         self.stopped = threading.Event()
 
     def run(self):
         while not self.stopped.is_set():
             email = f"fo-{uuid.uuid4().hex[:12]}@example.test"
-            if register(self.base_url, email) == 201:
+            status = register(self.base_url, email)
+            if status == 201:
                 self.acknowledged.append((time.monotonic(), email))
             else:
                 self.failed += 1
+                self.rate_limited += status == 429
             self.stopped.wait(self.interval)
 
 
-def rehearse_failover(compose, base_url):
+def gtid_count(gtid_set):
+    """Number of transactions in a GTID set such as 'uuid:1-5:9,uuid2:3'."""
+    total = 0
+    for member in gtid_set.replace("\\n", "").replace("\n", "").split(","):
+        for interval in member.strip().split(":")[1:]:
+            low, _, high = interval.partition("-")
+            total += int(high or low) - int(low) + 1
+    return total
+
+
+def promote_replica(compose, timeout=300):
+    """Stop fetching from the dead primary, apply the whole relay log, then reset and open for writes.
+
+    RESET REPLICA ALL deletes the relay log: running it while the applier is behind drops transactions
+    the primary had already acknowledged (210 orders on the first Kaggle run)."""
+    replica = "mysql-replica"
+    compose.sql(replica, "STOP REPLICA IO_THREAD")
+    received = compose.sql(replica, "SELECT RECEIVED_TRANSACTION_SET "
+                                    "FROM performance_schema.replication_connection_status").replace("\\n", "")
+    pending = gtid_count(compose.sql(replica, f"SELECT GTID_SUBTRACT('{received}', @@GLOBAL.gtid_executed)"))
+    compose.sql(replica, "START REPLICA SQL_THREAD")  # no-op unless the applier had stopped
+    started = time.monotonic()
+    while time.monotonic() - started < timeout:
+        if compose.sql(replica, f"SELECT WAIT_FOR_EXECUTED_GTID_SET('{received}', 1)") == "0":
+            break
+        # A transaction cut off by the kill is listed as received but can never be applied.
+        if "read all relay log" in replica_status(compose).get("Replica_SQL_Running_State", ""):
+            break
+    compose.sql(replica, "STOP REPLICA")
+    unapplied = gtid_count(compose.sql(replica, f"SELECT GTID_SUBTRACT('{received}', @@GLOBAL.gtid_executed)"))
+    compose.sql(replica, "RESET REPLICA ALL; SET PERSIST super_read_only = OFF; SET PERSIST read_only = OFF")
+    return {"pending_at_promote": pending, "apply_seconds": round(time.monotonic() - started, 2),
+            "received_but_unapplied": unapplied}
+
+
+def rehearse_failover(compose, base_url, replica_lag=0):
     writer = Writer(base_url)
     writer.start()
     time.sleep(5)
     check(writer.acknowledged, "No write succeeded before the failover; is the stack healthy?")
+    check(not writer.rate_limited, "Registrations hit the auth rate limit (429), which would distort RTO and RPO; "
+                                   "start the stack with AUTH_RATE_LIMIT_ENABLED=false for the rehearsal")
+    if replica_lag:
+        # Pause the applier so the replica is behind when the primary dies, as under heavy write load.
+        compose.sql("mysql-replica", "STOP REPLICA SQL_THREAD")
+        print(f"..  replica applier paused for {replica_lag} s (simulated replication lag)")
+        time.sleep(replica_lag)
     killed_at = time.monotonic()
     compose.run("kill", "mysql")
     print("..  primary killed (SIGKILL)")
-    compose.sql("mysql-replica", "STOP REPLICA; RESET REPLICA ALL; "
-                                 "SET PERSIST super_read_only = OFF; SET PERSIST read_only = OFF")
+    promotion = promote_replica(compose)
     promoted_at = time.monotonic()
-    print(f"..  replica promoted after {round(promoted_at - killed_at, 2)} s")
+    print(f"..  replica promoted after {round(promoted_at - killed_at, 2)} s: applied "
+          f"{promotion['pending_at_promote']} pending transactions in {promotion['apply_seconds']} s")
+    # Users acknowledged so far came from the old primary; the register request in flight at the kill fails.
+    before = [email for _, email in writer.acknowledged]
+    present = set(compose.sql("mysql-replica", f"SELECT email FROM {DATABASE}.users WHERE email LIKE 'fo-%'")
+                  .splitlines())
     compose.run("up", "-d", "--no-deps", "--wait", "api-1", "api-2",
                 env={"DB_PRIMARY_HOST": "mysql-replica"}, timeout=300)
     # Recreated containers get new addresses; Nginx resolves upstream names only when (re)loaded.
@@ -219,22 +267,19 @@ def rehearse_failover(compose, base_url):
     repointed_at = time.monotonic()
     print(f"..  backends recreated on mysql-replica after {round(repointed_at - killed_at, 2)} s")
     deadline = time.monotonic() + 60
-    while not any(at > killed_at for at, _ in writer.acknowledged):
+    while not any(at > promoted_at for at, _ in writer.acknowledged):
         check(time.monotonic() < deadline, "Writes did not recover within 60 s after repointing")
         time.sleep(0.1)
     time.sleep(3)
     writer.stopped.set()
     writer.join(timeout=15)
-    first_after = min(at for at, _ in writer.acknowledged if at > killed_at)
-    before = [email for at, email in writer.acknowledged if at <= killed_at]
-    present = set(compose.sql("mysql-replica", f"SELECT email FROM {DATABASE}.users WHERE email LIKE 'fo-%'")
-                  .splitlines())
+    first_after = min(at for at, _ in writer.acknowledged if at > promoted_at)
     lost = [email for email in before if email not in present]
     result = {"rto_seconds": round(first_after - killed_at, 2),
               "promote_seconds": round(promoted_at - killed_at, 2),
-              "repoint_seconds": round(repointed_at - killed_at, 2),
+              "repoint_seconds": round(repointed_at - killed_at, 2), **promotion,
               "acknowledged_before_kill": len(before), "lost_acknowledged_writes": len(lost),
-              "failed_requests": writer.failed}
+              "failed_requests": writer.failed, "rate_limited_requests": writer.rate_limited}
     check(not lost, f"{len(lost)} acknowledged writes are missing on the promoted replica")
     print(f"OK  failover: writes back after {result['rto_seconds']} s (RTO), "
           f"0 of {len(before)} acknowledged writes lost (RPO = 0)")
@@ -250,6 +295,9 @@ def main():
     parser.add_argument("--env-file", type=Path, help="docker compose --env-file, if not ./.env")
     parser.add_argument("--failover", action="store_true",
                         help="also kill the primary and promote the replica (changes the running stack)")
+    parser.add_argument("--replica-lag", type=float, default=0, metavar="SECONDS",
+                        help="with --failover: pause the replica's applier this long before the kill, so the "
+                             "promotion has a relay log backlog to apply (as under heavy write load)")
     args = parser.parse_args()
     compose = Compose(args.project_name, args.env_file)
     summary = {"replica": {key: value for key, value in check_replication(compose).items()
@@ -259,7 +307,7 @@ def main():
     check_checksums(compose)
     summary["backup"] = check_backup_restore(compose)
     if args.failover:
-        summary["failover"] = rehearse_failover(compose, args.base_url)
+        summary["failover"] = rehearse_failover(compose, args.base_url, args.replica_lag)
     print(json.dumps(summary, indent=2))
 
 

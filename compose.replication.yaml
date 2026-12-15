@@ -6,7 +6,10 @@
 # Both backends still read and write the primary only; the application code is unchanged.
 # The replica is a warm standby (manual failover) and the source of backups.
 # Manual failover, after the primary is lost (scripts/verify_replication.py --failover does the same):
-#   1. promote: STOP REPLICA; RESET REPLICA ALL; SET PERSIST super_read_only=OFF; SET PERSIST read_only=OFF;
+#   1. promote: STOP REPLICA IO_THREAD; then wait until the relay log is applied
+#        (SELECT WAIT_FOR_EXECUTED_GTID_SET(<RECEIVED_TRANSACTION_SET>, 300) returns 0);
+#      only then STOP REPLICA; RESET REPLICA ALL; SET PERSIST super_read_only=OFF; SET PERSIST read_only=OFF;
+#      RESET REPLICA ALL deletes the relay log: resetting a lagging replica loses acknowledged writes.
 #   2. DB_PRIMARY_HOST=mysql-replica docker compose -f compose.yaml -f compose.replication.yaml \
 #        up -d --no-deps api-1 api-2
 # Start over with: docker compose -f compose.yaml -f compose.replication.yaml down -v
@@ -71,10 +74,13 @@ services:
   api-1:
     environment:
       DB_URL: jdbc:mysql://${DB_PRIMARY_HOST:-mysql}:3306/single_store_team?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok
+      # Only for the failover rehearsal, whose writer registers 5 users a second (the limit is 20 a minute).
+      AUTH_RATE_LIMIT_ENABLED: ${AUTH_RATE_LIMIT_ENABLED:-true}
 
   api-2:
     environment:
       DB_URL: jdbc:mysql://${DB_PRIMARY_HOST:-mysql}:3306/single_store_team?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok
+      AUTH_RATE_LIMIT_ENABLED: ${AUTH_RATE_LIMIT_ENABLED:-true}
 
 volumes:
   mysql_replica_data:
