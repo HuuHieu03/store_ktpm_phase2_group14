@@ -30,6 +30,17 @@ SCENARIO_NOTES = {
         "Locust ghi lỗi `duplicate_order`. Pha `retry_key_*` gửi header: lần 2 phải là 200 + "
         "`Idempotent-Replayed`.",
     ],
+    "replication": [
+        "- Kịch bản replication (L9): MySQL primary (cổng 3306) + replica (cổng 3307) chạy **trên cùng máy** "
+        "với API và Locust, chép bất đồng bộ bằng binlog + GTID. API chỉ đọc/ghi primary.",
+        "- Độ trễ replica đo bằng heartbeat: runner ghi một mốc mới lên primary mỗi 100 ms, mỗi 500 ms đọc mốc "
+        "trên replica; trễ = mốc cũ nhất replica chưa áp dụng đã chờ bao lâu (0 = replica có mốc mới nhất). "
+        "Replica tranh CPU với API, primary và Locust.",
+        "- Pha `failover_*`: giữa pha runner `kill -9` primary, nâng replica lên (`STOP REPLICA; RESET REPLICA ALL`; "
+        "tắt `read_only`) rồi khởi động lại API trỏ sang replica. Lỗi trong khoảng gián đoạn là kỳ vọng, "
+        "và `api.log` (API cũ) có lỗi `Communications link failure` sau lúc kill; API mới ghi vào "
+        "`api_after_failover.log`.",
+    ],
 }
 
 
@@ -66,6 +77,83 @@ def read_phase(run_dir, phase, config):
         "p99_ms": round(number("99%"), 2),
         "exit_code": config.get("exit_code", ""),
     }
+
+
+def replication_sections(metadata, results):
+    """Lag, backup, restore and failover tables of the replication scenario (empty for other scenarios)."""
+    phases = metadata["phases"]
+    lines = []
+    lag = [(phase, config["replication"]) for phase, config in phases.items() if config.get("replication")]
+    if lag:
+        lines += [
+            "",
+            "## Replication master–slave",
+            "",
+            "`Bắt kịp` = thời gian replica cần để áp dụng hết những gì primary đã commit sau khi Locust dừng. "
+            "`Checksum` so `CHECKSUM TABLE` của mọi bảng ứng dụng trên hai server sau khi bắt kịp.",
+            "",
+            "| Pha | Mẫu | Trễ p50 ms | Trễ p95 ms | Trễ max ms | Bắt kịp ms | Checksum |",
+            "|---|---:|---:|---:|---:|---:|---|",
+        ]
+        for phase, row in lag:
+            match = row.get("checksums_match")
+            verdict = "" if match is None else "khớp" if match else "LỆCH: " + ", ".join(row.get("different_tables", []))
+            lines.append(f"| {phase} | {row.get('samples', '')} | {row.get('lag_p50_ms', '')} | "
+                         f"{row.get('lag_p95_ms', '')} | {row.get('lag_max_ms', '')} | {row.get('catchup_ms', '')} | "
+                         f"{verdict} |")
+    backup = [(phase, config["backup"]) for phase, config in phases.items() if config.get("backup")]
+    if backup:
+        p95 = {row["phase"]: row["p95_ms"] for row in results}
+        lines += [
+            "",
+            "## Backup trên replica khi đang có tải",
+            "",
+            "`mysqldump --single-transaction` chạy liên tục trên replica trong suốt pha. So p95 của API với pha "
+            "cùng tải nhưng không backup để thấy backup có làm chậm phía khách hay không.",
+            "",
+            "| Pha | Số lần dump | TB giây | Max giây | Dung lượng byte | p95 không backup ms | p95 có backup ms |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ]
+        for phase, row in backup:
+            reference = phase.replace("backup_on", "backup_off")
+            lines.append(f"| {phase} | {row.get('dumps')} | {row.get('avg_seconds')} | {row.get('max_seconds')} | "
+                         f"{row.get('bytes')} | {p95.get(reference, '')} | {p95.get(phase, '')} |")
+    restore = metadata.get("restore")
+    if restore:
+        lines += [
+            "",
+            "## Khôi phục từ backup",
+            "",
+            f"- Dump replica lúc không tải: {restore['bytes']} byte, {restore['dump_seconds']} s "
+            f"({restore['orders']} đơn).",
+            f"- Khôi phục vào schema trống: {restore['restore_seconds']} s.",
+            "- Checksum mọi bảng sau khôi phục: "
+            + ("khớp với replica." if restore["checksums_match"]
+               else "LỆCH: " + ", ".join(restore["different_tables"]) + "."),
+        ]
+    failover = [(phase, config["failover"]) for phase, config in phases.items() if config.get("failover")]
+    if failover:
+        lines += [
+            "",
+            "## Failover: mất primary giữa lúc đặt hàng",
+            "",
+            "`RTO` = từ lúc `kill -9` primary tới đơn 201 đầu tiên sau đó. `Mất` = đơn đã trả 201 trước lúc kill "
+            "nhưng không có trên replica được nâng lên (RPO, tính bằng số đơn). Chép bất đồng bộ nên `Mất` > 0 "
+            "là có thể, không phải lỗi của runner.",
+            "",
+            "| Pha | Kill sau giây | Nâng replica s | API sẵn sàng s | RTO s | 201 trước kill | Mất | "
+            "201 sau kill | Kho sau failover | Kết quả |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---|---|",
+        ]
+        for phase, row in failover:
+            stock = row.get("stock_integrity", {})
+            lines.append(f"| {phase} | {row.get('kill_after_seconds')} | {row.get('promote_seconds')} | "
+                         f"{row.get('api_ready_seconds')} | {row.get('rto_seconds')} | "
+                         f"{row.get('acknowledged_before_kill')} | {row.get('lost_acknowledged_orders')} | "
+                         f"{row.get('acknowledged_after_kill')} | "
+                         f"{'OK' if stock.get('ok') else 'FAIL'} ({stock.get('products_checked')} SP) | "
+                         f"{'OK' if row.get('ok') else 'KHÔNG'} |")
+    return lines
 
 
 def build_report(run_dir):
@@ -106,8 +194,9 @@ def build_report(run_dir):
                      "{failure_percent} | {rps} | {p50_ms} | {p95_ms} | {p99_ms} |".format(**row))
     if metadata.get("high_skipped_reason"):
         lines += ["", f"Pha tải cao đã bỏ qua: {metadata['high_skipped_reason']}."]
-    integrity = [(phase, config["integrity"]) for phase, config in metadata["phases"].items()
-                 if config.get("integrity")]
+    integrity = [(label, config[key]) for phase, config in metadata["phases"].items()
+                 for key, label in (("integrity", phase), ("integrity_replica", f"{phase} (replica)"))
+                 if config.get(key)]
     if integrity:
         lines += [
             "",
@@ -142,6 +231,7 @@ def build_report(run_dir):
         for phase, row in idempotency:
             lines.append(f"| {phase} | {row['keys_ok']} | {row['orders_created']} | {row['extra_orders']} | "
                          f"{row['orders_per_key']} | {'OK' if row['ok'] else 'KHÔNG'} |")
+    lines += replication_sections(metadata, results)
     locks = [(phase, config["innodb"]) for phase, config in metadata["phases"].items()
              if config.get("innodb")]
     if locks:
@@ -172,7 +262,9 @@ def build_report(run_dir):
         "## Tệp minh chứng",
         "",
         "`metadata.json`, `summary.csv`, `*_stats.csv`, `*_failures.csv`, "
-        "`*_stats_history.csv`, `*_report.html`, `*_resources.csv`, `*_locust.log`, `api.log`.",
+        "`*_stats_history.csv`, `*_report.html`, `*_resources.csv`, `*_locust.log`, `api.log`"
+        + ("; replication: `*_replication.csv`, `failover_*_acks.tsv`, `api_after_failover.log`, "
+           "`replica_mysqld.log`." if scenario == "replication" else "."),
         "",
     ]
     api_log = run_dir / "api.log"

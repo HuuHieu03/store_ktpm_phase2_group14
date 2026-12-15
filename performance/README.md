@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry`.
+   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `replication`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -88,6 +88,42 @@ Chưa có số liệu connection pool Hikari; cần actuator/metrics (OBS-01).
 timeout rồi gửi lại; 50 user mua chung 1 SKU. Pha `retry_nokey_50` không gửi header (mốc trước cải tiến,
 giống `main`: kỳ vọng ~2 đơn/key), pha `retry_key_50` gửi header (kỳ vọng 1 đơn/key). REPORT.md có thêm
 bảng "Gửi lại cùng Idempotency-Key". Từ CONC-03, `stress` và `hotspot` cũng gửi một key mới cho mỗi đơn.
+
+## Kịch bản replication (L9: MySQL master–slave + backup)
+
+`SCENARIO = 'replication'`. Runner biến MySQL apt (cổng 3306) thành primary có binlog + GTID, rồi dựng thêm
+một `mysqld` thứ hai trong chính session làm replica (cổng 3307, `super_read_only`, chép bất đồng bộ,
+`SOURCE_AUTO_POSITION=1`). Replica được dựng **trước** khi tạo schema nên chép đủ database, user và mọi dòng.
+API chỉ đọc/ghi primary, giống `compose.replication.yaml`.
+
+| Pha | Users | Giây | Locustfile | Đo gì |
+|---|---:|---:|---|---|
+| repl_mixed_100 | 100 | 90 | `locustfile.py` (60/15/10/10/5) | Độ trễ replica, checksum mọi bảng primary = replica |
+| repl_hotspot_100 | 100 | 60 | `locustfile_hotspot.py` | Độ trễ khi ghi dồn; toàn vẹn kho SKU nóng trên **cả hai** server |
+| backup_off_30 | 30 | 60 | `locustfile.py` | Mốc p95 không backup |
+| backup_on_30 | 30 | 60 | `locustfile.py` | Cùng tải, `mysqldump` chạy liên tục trên replica; sau pha thử khôi phục bản dump |
+| failover_30 | 30 | 120 | `locustfile_failover.py` | Giây thứ 40 `kill -9` primary, nâng replica, restart API trỏ sang 3307: RTO, số đơn 201 bị mất (RPO), toàn vẹn kho |
+
+- **Độ trễ:** runner ghi một mốc mới vào `repl_probe.heartbeat` trên primary mỗi 100 ms (nhớ lúc gửi), mỗi
+  500 ms đọc mốc trên replica. Trễ = mốc cũ nhất replica chưa áp dụng đã chờ bao lâu; 0 = replica đã có mốc mới
+  nhất → `{pha}_replication.csv`.
+- **Khôi phục:** dump replica lúc không tải, nạp vào schema `restore_check` trên primary với
+  `sql_log_bin=0` (không chép sang replica), so `CHECKSUM TABLE`, rồi xoá.
+- **Failover:** mỗi đơn 201 được ghi vào `failover_30_acks.tsv` (id, thời điểm). Sau pha, runner đếm các đơn
+  201 trước lúc kill mà replica không có. Chép bất đồng bộ nên con số này có thể > 0; đó là kết quả cần báo cáo.
+  Log API sau failover ở `api_after_failover.log`, log replica ở `replica_mysqld.log`.
+- `LOAD_SMOKE_ONLY=1` vẫn chạy **đủ 5 pha** nhưng ngắn (10 user, 25 s; failover 45 s, kill ở giây 15) để thử
+  khả thi cả bước failover.
+- Giới hạn: hai `mysqld`, API và Locust chung một máy Kaggle; độ trễ và RTO chỉ cho xu hướng, không phải số của
+  hai máy thật nối mạng. Failover làm tay bằng script (không tự động).
+
+Kiểm tra trên Docker local (không cần Kaggle):
+
+```bash
+docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
+python3 scripts/verify_replication.py              # replication, chặn ghi, checksum, backup + khôi phục
+python3 scripts/verify_replication.py --failover   # thêm diễn tập mất primary (đổi stack đang chạy)
+```
 
 **Commit minh chứng:** `.gitignore` có `*.log`, nên `api.log` và `*_locust.log` phải thêm bằng
 `git add -f performance/results/<run>/*.log`; nếu không, thư mục results sẽ thiếu log.

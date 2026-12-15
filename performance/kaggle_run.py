@@ -10,6 +10,8 @@ import json
 import os
 import platform
 import secrets
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -60,11 +62,23 @@ RETRY_PHASES = (
     ("retry_key_50", 50, 90),
 )
 RETRY_FIRST_NAME = "POST /api/orders (first)"
+# L9: MySQL master–slave. A second mysqld (the replica) runs in the same session on REPLICA_PORT.
+REPLICATION_PHASES = (
+    ("repl_mixed_100", 100, 90),     # mixed 60/15/10/10/5 workload: replication lag + checksums
+    ("repl_hotspot_100", 100, 60),   # write burst on one SKU: lag + stock integrity on both servers
+    ("backup_off_30", 30, 60),       # reference for the next phase
+    ("backup_on_30", 30, 60),        # same load while mysqldump runs on the replica again and again
+    ("failover_30", 30, 120),        # orders keep coming; the primary is killed mid-phase
+)
+REPLICATION_SMOKE = {"users": 10, "seconds": 25, "failover_seconds": 45, "kill_after": 15}
+FAILOVER_KILL_AFTER = 40
 SCENARIOS = {
     "stress": {"locustfile": "performance/locustfile.py", "phases": PHASES},
     "hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": HOTSPOT_PHASES},
     "soak": {"locustfile": "performance/locustfile.py", "phases": SOAK_PHASES},
     "retry": {"locustfile": "performance/locustfile_retry.py", "phases": RETRY_PHASES},
+    # Runs through run_replication(), not run_phases(): several locustfiles plus backup and failover steps.
+    "replication": {"locustfile": "performance/locustfile.py", "phases": REPLICATION_PHASES},
 }
 # Scenarios where every user buys one shared SKU, so stock integrity can be checked per phase.
 SHARED_SKU_SCENARIOS = ("hotspot", "retry")
@@ -127,7 +141,48 @@ def prepare_mysql():
     return database_password, version
 
 
+def database_url(port):
+    return (f"jdbc:mysql://127.0.0.1:{port}/single_store_team?useUnicode=true&characterEncoding=UTF-8"
+            "&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true")
+
+
+def launch_api(run_dir, jar, env, log_name="api.log"):
+    """Start the JAR and wait until it answers; return (process, open log file)."""
+    api_log = (run_dir / log_name).open("w", encoding="utf-8")
+    process = subprocess.Popen([str(Path(os.environ["JAVA_HOME"]) / "bin/java"), "-jar", str(jar)],
+                               cwd=REPO, env=env, stdout=api_log, stderr=subprocess.STDOUT)
+    try:
+        for _ in range(90):
+            if process.poll() is not None:
+                raise RuntimeError(f"API exited early; inspect {run_dir / log_name}")
+            try:
+                with urllib.request.urlopen(HOST + "/api/products", timeout=2) as response:
+                    if response.status == 200:
+                        return process, api_log
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                pass
+            time.sleep(2)
+        raise RuntimeError(f"API not ready after 180 seconds; inspect {run_dir / log_name}")
+    except Exception:
+        stop_process(process)
+        api_log.close()
+        raise
+
+
+def stop_process(process, timeout=15):
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
 def start_api(run_dir, database_password):
+    """Build and start the API on the primary. Returns the process, its log, the admin credentials and what
+    relaunch_api() needs to start the same build again (same JWT secret, so issued tokens stay valid)."""
     run(["bash", "./mvnw", "-B", "-Dmaven.test.skip=true", "package"])
     jars = [item for item in (REPO / "target").glob("single-store-service-*.jar")
             if not item.name.endswith(".original")]
@@ -138,7 +193,7 @@ def start_api(run_dir, database_password):
     jwt_secret = base64.b64encode(secrets.token_bytes(48)).decode("ascii")
     env = {**os.environ,
            "SPRING_PROFILES_ACTIVE": "mysql", "SERVER_PORT": "18080",
-           "DB_URL": "jdbc:mysql://127.0.0.1:3306/single_store_team?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true",
+           "DB_URL": database_url(3306),
            "DB_USERNAME": "load_user", "DB_PASSWORD": database_password,
            "SPRING_JPA_HIBERNATE_DDL_AUTO": "validate",
            "BOOTSTRAP_ADMIN_EMAIL": admin_email,
@@ -149,22 +204,8 @@ def start_api(run_dir, database_password):
            # default. Both are security controls tested elsewhere, not what this benchmark measures.
            "AUTH_RATE_LIMIT_ENABLED": "false",
            "JWT_EXPIRATION_MS": "86400000"}
-    api_log = (run_dir / "api.log").open("w", encoding="utf-8")
-    process = subprocess.Popen([str(Path(os.environ["JAVA_HOME"]) / "bin/java"), "-jar", str(jars[0])],
-                               cwd=REPO, env=env, stdout=api_log, stderr=subprocess.STDOUT)
+    process, api_log = launch_api(run_dir, jars[0], env)
     try:
-        for _ in range(90):
-            if process.poll() is not None:
-                raise RuntimeError(f"API exited early; inspect {run_dir / 'api.log'}")
-            try:
-                with urllib.request.urlopen(HOST + "/api/products", timeout=2) as response:
-                    if response.status == 200:
-                        break
-            except (urllib.error.URLError, TimeoutError):
-                pass
-            time.sleep(2)
-        else:
-            raise RuntimeError(f"API not ready after 180 seconds; inspect {run_dir / 'api.log'}")
         versions = mysql("SELECT GROUP_CONCAT(version ORDER BY installed_rank) "
                          "FROM single_store_team.flyway_schema_history WHERE success=1")
         if versions != expected_flyway_versions():
@@ -174,10 +215,9 @@ def start_api(run_dir, database_password):
                            f"({','.join(repr(name) for name in BUSINESS_TABLES)})"))
         if tables != len(BUSINESS_TABLES):
             raise RuntimeError(f"Expected {len(BUSINESS_TABLES)} business tables, got {tables}")
-        return process, api_log, admin_email, admin_password
+        return process, api_log, admin_email, admin_password, {"jar": jars[0], "env": env}
     except Exception:
-        process.terminate()
-        process.wait(timeout=15)
+        stop_process(process)
         api_log.close()
         raise
 
@@ -290,10 +330,12 @@ def wait_for_orders_to_settle(product_id, stable_polls=3, timeout=120):
     return None
 
 
-def hot_product_integrity(product_id, initial_stock, locust_success, settle_seconds):
+def hot_product_integrity(product_id, initial_stock, locust_success, settle_seconds, query=None):
+    """`query` runs the SQL; the primary by default, replica_sql to check the replica's copy."""
+    query = query or mysql
     pid = int(product_id)
     # One statement reads one InnoDB snapshot, so the three numbers cannot drift apart.
-    stock_after, sold, orders, movements_sum = (int(value) for value in mysql(
+    stock_after, sold, orders, movements_sum = (int(value) for value in query(
         "SELECT p.stock_quantity, "
         "(SELECT COALESCE(SUM(oi.quantity),0) FROM single_store_team.order_items oi "
         " JOIN single_store_team.orders o ON o.id=oi.order_id "
@@ -340,10 +382,10 @@ class ResourceSampler(threading.Thread):
                 self.processes[label] = psutil.Process(pid)
             except psutil.Error:
                 pass
-        mysqld = next((proc for proc in psutil.process_iter(["name"])
-                       if proc.info["name"] == "mysqld"), None)
-        if mysqld is not None:
-            self.processes["mysqld"] = mysqld
+        # One mysqld normally; two in the replication scenario (mysqld = first found, then mysqld_2).
+        servers = [proc for proc in psutil.process_iter(["name"]) if proc.info["name"] == "mysqld"]
+        for number, mysqld in enumerate(servers, start=1):
+            self.processes["mysqld" if number == 1 else f"mysqld_{number}"] = mysqld
 
     def run(self):
         labels = list(self.processes)
@@ -473,6 +515,424 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
                 break
 
 
+# ---------------------------------------------------------------------------------------------------------
+# L9 replication scenario: MySQL primary on 3306 (the apt service) + a replica on REPLICA_PORT.
+# The API always talks to one server: the primary, or the promoted replica after the failover phase.
+
+REPLICA_PORT = 3307
+REPLICA_SOCKET = "/var/run/mysqld/mysqld-replica.sock"
+REPLICA_DATADIR = Path("/var/lib/mysql-replica")
+REPLICA_ERROR_LOG = Path("/var/log/mysql/replica.err")
+PRIMARY_REPLICATION_CNF = Path("/etc/mysql/mysql.conf.d/zz-replication.cnf")
+GTID_OPTIONS = ("--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON")
+CHECKSUM_TABLES = ("flyway_schema_history",) + BUSINESS_TABLES
+LOAD_PRODUCT_STOCK = 100000  # prepare_fixtures() gives every user's own product this stock
+
+
+def replica_sql(sql):
+    return output(["mysql", "-uroot", "-S", REPLICA_SOCKET, "-N", "-e", sql])
+
+
+def start_replication(run_dir):
+    """Turn the apt MySQL into a GTID primary and start a replica of it; return the replica process.
+
+    Runs before prepare_mysql(), so the replica copies the database, the application user and every row."""
+    PRIMARY_REPLICATION_CNF.write_text("[mysqld]\nserver-id=1\nlog-bin=mysql-bin\nbinlog-format=ROW\n"
+                                       "gtid-mode=ON\nenforce-gtid-consistency=ON\n", encoding="utf-8")
+    run(["service", "mysql", "restart"])
+    # Binlogs from before GTID mode hold anonymous transactions, which an auto-positioned replica refuses.
+    try:
+        mysql("RESET BINARY LOGS AND GTIDS")
+    except subprocess.CalledProcessError:
+        mysql("RESET MASTER")  # MySQL 8.0 name
+    repl_password = secrets.token_urlsafe(24)
+    for host in ("localhost", "127.0.0.1"):
+        mysql(f"CREATE USER 'repl'@'{host}' IDENTIFIED BY '{repl_password}'; "
+              f"GRANT REPLICATION SLAVE ON *.* TO 'repl'@'{host}'")
+    if REPLICA_DATADIR.exists():
+        raise RuntimeError(f"{REPLICA_DATADIR} exists; use a fresh Kaggle session")
+    REPLICA_DATADIR.mkdir(parents=True)
+    shutil.chown(REPLICA_DATADIR, "mysql", "mysql")
+    common = ["/usr/sbin/mysqld", "--no-defaults", "--user=mysql", f"--datadir={REPLICA_DATADIR}",
+              f"--log-error={REPLICA_ERROR_LOG}"]
+    run([*common, "--initialize-insecure"])
+    replica = subprocess.Popen([*common, f"--port={REPLICA_PORT}", f"--socket={REPLICA_SOCKET}",
+                                "--bind-address=127.0.0.1", "--mysqlx=OFF",
+                                "--pid-file=/var/run/mysqld/mysqld-replica.pid", "--server-id=2",
+                                "--relay-log=relay-bin", *GTID_OPTIONS],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    for _ in range(60):
+        if replica.poll() is not None:
+            raise RuntimeError(f"Replica mysqld exited; inspect {REPLICA_ERROR_LOG}")
+        try:
+            replica_sql("SELECT 1")
+            break
+        except subprocess.CalledProcessError:
+            time.sleep(1)
+    else:
+        raise RuntimeError(f"Replica mysqld not ready after 60 s; inspect {REPLICA_ERROR_LOG}")
+    replica_sql("CHANGE REPLICATION SOURCE TO SOURCE_HOST='127.0.0.1', SOURCE_PORT=3306, SOURCE_USER='repl', "
+                f"SOURCE_PASSWORD='{repl_password}', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1, "
+                "SOURCE_CONNECT_RETRY=2; START REPLICA; SET GLOBAL read_only=ON; SET GLOBAL super_read_only=ON")
+    # Heartbeat row rewritten on the primary every 100 ms and read back on the replica (ReplicationMonitor).
+    # Outside single_store_team, so the application never sees it.
+    mysql("CREATE DATABASE repl_probe; CREATE TABLE repl_probe.heartbeat "
+          "(id TINYINT PRIMARY KEY, ts DATETIME(6) NOT NULL); INSERT INTO repl_probe.heartbeat VALUES (1, NOW(6))")
+    wait_for_replica()
+    status = replica_status()
+    if status.get("Replica_IO_Running") != "Yes" or status.get("Replica_SQL_Running") != "Yes":
+        raise RuntimeError(f"Replication not running: {status.get('Last_IO_Error')} {status.get('Last_SQL_Error')}")
+    print("Replica running on port", REPLICA_PORT, flush=True)
+    return replica
+
+
+def replica_status():
+    raw = subprocess.check_output(["mysql", "-uroot", "-S", REPLICA_SOCKET, "-E", "-e", "SHOW REPLICA STATUS"],
+                                  text=True)
+    return {key.strip(): value.strip() for key, sep, value in
+            (line.partition(":") for line in raw.splitlines()) if sep}
+
+
+def wait_for_replica(timeout=120):
+    """Block until the replica applied everything the primary committed so far; return the wait in ms."""
+    executed = mysql("SELECT @@GLOBAL.gtid_executed").replace("\n", "")
+    started = time.monotonic()
+    if replica_sql(f"SELECT WAIT_FOR_EXECUTED_GTID_SET('{executed}', {timeout})") != "0":
+        raise RuntimeError(f"Replica did not catch up within {timeout} s")
+    return round((time.monotonic() - started) * 1000)
+
+
+def table_checksums(query, database="single_store_team"):
+    rows = query("CHECKSUM TABLE " + ", ".join(f"{database}.{table}" for table in CHECKSUM_TABLES))
+    return {line.split("\t")[0].split(".", 1)[1]: line.split("\t")[1] for line in rows.splitlines()}
+
+
+def compare_with_replica(attempts=3):
+    """Checksums of every application table on both servers once the replica has caught up.
+
+    A request still finishing on the primary between the two reads would show up as a false difference,
+    so a mismatch is re-checked before it is reported."""
+    for attempt in range(attempts):
+        catchup_ms = wait_for_replica()
+        primary = table_checksums(mysql)
+        wait_for_replica()
+        replica = table_checksums(replica_sql)
+        different = sorted(table for table in CHECKSUM_TABLES if primary.get(table) != replica.get(table))
+        if not different:
+            break
+        time.sleep(2)
+    return {"catchup_ms": catchup_ms, "tables_checked": len(CHECKSUM_TABLES), "different_tables": different,
+            "checksums_match": not different}
+
+
+def percentile(values, fraction):
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))] if ordered else None
+
+
+class ReplicationMonitor(threading.Thread):
+    """Replication lag, sampled every 500 ms while a phase runs.
+
+    The primary's heartbeat row gets a new timestamp every 100 ms; the runner remembers when it sent each
+    one. Lag = how long the oldest heartbeat the replica has not applied yet has been waiting (0 when the
+    replica holds the latest one). Two long-lived mysql clients fed through stdin, so sampling does not fork
+    a process per query."""
+
+    def __init__(self, path):
+        super().__init__(daemon=True)
+        self.path = path
+        self.stopped = threading.Event()
+        self.lags = []
+
+    def run(self):
+        writer = subprocess.Popen(["mysql", "-uroot", "-N", "-B"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+        reader = subprocess.Popen(["mysql", "-uroot", "-S", REPLICA_SOCKET, "-N", "-B", "--unbuffered"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True)
+        sent = []  # (heartbeat value, monotonic time it was sent), oldest first
+        started = time.monotonic()
+        try:
+            with self.path.open("w", encoding="utf-8", newline="") as stream:
+                csv_writer = csv.writer(stream)
+                csv_writer.writerow(["elapsed_s", "lag_ms"])
+                tick = 0
+                while not self.stopped.wait(0.1):
+                    value = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+                    writer.stdin.write(f"UPDATE repl_probe.heartbeat SET ts='{value}' WHERE id=1;\n")
+                    writer.stdin.flush()
+                    sent.append((value, time.monotonic()))
+                    tick += 1
+                    if tick % 5 != 2:  # sample halfway between two heartbeats, not right after one
+                        continue
+                    reader.stdin.write("SELECT DATE_FORMAT(ts, '%Y-%m-%d %H:%i:%s.%f') FROM repl_probe.heartbeat;\n")
+                    reader.stdin.flush()
+                    applied = reader.stdout.readline().strip()
+                    if not applied:
+                        continue
+                    now = time.monotonic()
+                    waiting = next((at for value, at in sent if value > applied), None)
+                    lag_ms = 0.0 if waiting is None else round((now - waiting) * 1000, 1)
+                    # Heartbeats the replica already holds are no longer needed.
+                    sent = [(value, at) for value, at in sent if value > applied] or sent[-1:]
+                    self.lags.append(lag_ms)
+                    csv_writer.writerow([round(now - started, 1), lag_ms])
+                    stream.flush()
+        except (BrokenPipeError, OSError):
+            pass  # the primary died (failover phase): stop sampling
+        finally:
+            for client in (writer, reader):
+                try:
+                    client.stdin.close()
+                except OSError:
+                    pass
+                stop_process(client, timeout=5)
+
+    def stop(self):
+        self.stopped.set()
+        self.join(timeout=15)
+        return {"samples": len(self.lags), "lag_p50_ms": percentile(self.lags, 0.5),
+                "lag_p95_ms": percentile(self.lags, 0.95), "lag_max_ms": max(self.lags) if self.lags else None,
+                "note": "0 = replica holds the newest heartbeat (sent every 100 ms); sampled every 500 ms"}
+
+
+def run_locust(run_dir, phase, users, seconds, locustfile, fixtures, api_process, metadata,
+               extra_env=None, during=None):
+    """Run one Locust phase; `during(locust)` runs in this thread while Locust is running."""
+    prefix = run_dir / phase
+    spawn_rate = max(5, users // 10)
+    command = [sys.executable, "-m", "locust", "-f", str(REPO / locustfile), "--headless", "--host", HOST,
+               "-u", str(users), "-r", str(spawn_rate), "-t", f"{seconds}s", "--csv", str(prefix),
+               "--csv-full-history", "--html", str(run_dir / f"{phase}_report.html")]
+    print(f"Starting {phase}: {users} users for {seconds}s (spawn {spawn_rate}/s)", flush=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json",
+                                     prefix="single-store-load-fixtures-", delete=False) as fixture_file:
+        json.dump(fixtures, fixture_file)
+        fixture_path = Path(fixture_file.name)
+    try:
+        env = {**os.environ, "LOAD_FIXTURES_PATH": str(fixture_path), **(extra_env or {})}
+        with (run_dir / f"{phase}_locust.log").open("w", encoding="utf-8") as log:
+            locust = subprocess.Popen(command, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)
+            sampler = start_sampler(run_dir, phase, {"api": api_process.pid, "locust": locust.pid}, metadata)
+            try:
+                if during is not None:
+                    during(locust)
+                return locust.wait(timeout=seconds + 180)
+            except BaseException:
+                # Timeout, or the `during` step failed: never leave Locust running behind the runner.
+                locust.kill()
+                locust.wait()
+                raise
+            finally:
+                if sampler is not None:
+                    sampler.stop()
+    finally:
+        fixture_path.unlink(missing_ok=True)
+
+
+def dump_replica(path):
+    """mysqldump of the replica into a gzip file; return the seconds it took."""
+    started = time.monotonic()
+    with path.open("wb") as target:
+        dump = subprocess.Popen(["mysqldump", "-uroot", "-S", REPLICA_SOCKET, "--single-transaction",
+                                 "--set-gtid-purged=OFF", "--no-tablespaces", "--routines", "--triggers",
+                                 "single_store_team"], stdout=subprocess.PIPE)
+        gzip = subprocess.Popen(["gzip", "-c"], stdin=dump.stdout, stdout=target)
+        dump.stdout.close()
+        if gzip.wait() != 0 or dump.wait() != 0:
+            raise RuntimeError("mysqldump of the replica failed")
+    return round(time.monotonic() - started, 2)
+
+
+def load_product_integrity(query):
+    """Every user's own product: initial stock - sold = stock = sum of inventory movements."""
+    bad, products = (int(value) for value in query(
+        "SELECT COALESCE(SUM(CASE WHEN p.stock_quantity <> "
+        f"{LOAD_PRODUCT_STOCK} - (SELECT COALESCE(SUM(oi.quantity),0) FROM single_store_team.order_items oi "
+        "  JOIN single_store_team.orders o ON o.id=oi.order_id WHERE oi.product_id=p.id AND o.status<>'CANCELLED') "
+        "OR p.stock_quantity <> (SELECT COALESCE(SUM(m.quantity_change),0) "
+        "  FROM single_store_team.inventory_movements m WHERE m.product_id=p.id) THEN 1 ELSE 0 END),0), COUNT(*) "
+        "FROM single_store_team.products p WHERE p.sku LIKE 'LOAD-%'").split())
+    return {"products_checked": products, "inconsistent_products": bad, "ok": bad == 0}
+
+
+def kill_primary():
+    """SIGKILL the primary mysqld (and mysqld_safe first, which would restart it). Return the kill time."""
+    for pid in subprocess.run(["pgrep", "-x", "mysqld_safe"], capture_output=True, text=True).stdout.split():
+        os.kill(int(pid), signal.SIGKILL)
+    # Every mysqld except the replica, which is the one started with REPLICA_DATADIR.
+    listing = subprocess.run(["pgrep", "-a", "-x", "mysqld"], capture_output=True, text=True).stdout
+    primaries = [int(line.split()[0]) for line in listing.splitlines() if str(REPLICA_DATADIR) not in line]
+    if len(primaries) != 1:
+        raise RuntimeError(f"Expected one primary mysqld, found: {listing.strip()}")
+    killed_at = time.time()
+    os.kill(primaries[0], signal.SIGKILL)
+    return killed_at
+
+
+def promote_replica():
+    replica_sql("STOP REPLICA; RESET REPLICA ALL; SET GLOBAL super_read_only=OFF; SET GLOBAL read_only=OFF")
+
+
+def failover_result(ack_path, killed_at, promoted_at, api_ready_at):
+    """RTO = first acknowledged order after the kill; RPO = acknowledged orders missing on the new primary."""
+    acks = []
+    if ack_path.is_file():
+        for line in ack_path.read_text(encoding="utf-8").splitlines():
+            order_id, _, at = line.partition("\t")
+            if order_id.isdigit():
+                acks.append((int(order_id), float(at)))
+    before = [order_id for order_id, at in acks if at <= killed_at]
+    after = [at for _, at in acks if at > killed_at]
+    present = set()
+    for start in range(0, len(before), 1000):
+        chunk = ",".join(str(order_id) for order_id in before[start:start + 1000])
+        present.update(int(value) for value in replica_sql(
+            f"SELECT id FROM single_store_team.orders WHERE id IN ({chunk})").split())
+    lost = [order_id for order_id in before if order_id not in present]
+    return {"acknowledged_before_kill": len(before), "acknowledged_after_kill": len(after),
+            "lost_acknowledged_orders": len(lost), "lost_order_ids_sample": lost[:20],
+            "promote_seconds": round(promoted_at - killed_at, 2),
+            "api_ready_seconds": round(api_ready_at - killed_at, 2) if api_ready_at else None,
+            "rto_seconds": round(min(after) - killed_at, 2) if after else None}
+
+
+def run_replication(run_dir, metadata, admin_email, admin_password, api, relaunch):
+    """Phases of REPLICATION_PHASES plus a restore check; `api` holds the running API, swapped on failover."""
+    admin_token = api_post("/api/auth/login", {"email": admin_email, "password": admin_password})["accessToken"]
+    with urllib.request.urlopen(HOST + "/api/products?page=0&size=20", timeout=30) as response:
+        public_product_ids = [item["id"] for item in json.load(response)["items"]]
+    if not public_product_ids:
+        raise RuntimeError("No products available for detail GET task")
+    smoke = os.environ.get("LOAD_SMOKE_ONLY") == "1"
+    metadata["replication_smoke"] = smoke
+    pool = []
+
+    def save():
+        (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+
+    for phase, users, seconds in REPLICATION_PHASES:
+        if smoke:
+            users = min(users, REPLICATION_SMOKE["users"])
+            seconds = REPLICATION_SMOKE["failover_seconds" if phase.startswith("failover") else "seconds"]
+        if api["process"].poll() is not None:
+            metadata["stopped_reason"] = f"API process crashed before phase {phase}"
+            save()
+            break
+        fixtures = prepare_fixtures(users, pool, admin_token, public_product_ids)
+        phase_metadata = {"users": users, "duration_seconds": seconds}
+        locustfile, extra_env, during, hot_product_id = "performance/locustfile.py", {}, None, None
+        failover = {}
+        if phase.startswith("repl_hotspot"):
+            hot_product_id = prepare_hot_product(phase, DEFAULT_HOT_STOCK, admin_token)
+            fixtures = [{**fixture, "product_id": hot_product_id} for fixture in fixtures]
+            locustfile = "performance/locustfile_hotspot.py"
+        elif phase.startswith("backup_on"):
+            dumps = []
+
+            def during(locust, dumps=dumps):
+                while locust.poll() is None:
+                    dumps.append(dump_replica(Path(f"/tmp/replica-backup-{len(dumps) % 2}.sql.gz")))
+                    time.sleep(2)
+            phase_metadata["backup"] = dumps
+        elif phase.startswith("failover"):
+            locustfile = "performance/locustfile_failover.py"
+            ack_path = run_dir / f"{phase}_acks.tsv"
+            extra_env = {"LOAD_ACK_PATH": str(ack_path)}
+            kill_after = REPLICATION_SMOKE["kill_after"] if smoke else FAILOVER_KILL_AFTER
+
+            def during(locust):
+                time.sleep(kill_after)
+                failover["killed_at"] = kill_primary()
+                print(f"Primary killed at +{kill_after}s; promoting the replica", flush=True)
+                promote_replica()
+                failover["promoted_at"] = time.time()
+                stop_process(api["process"])
+                api["log"].close()
+                env = {**relaunch["env"], "DB_URL": database_url(REPLICA_PORT)}
+                api["process"], api["log"] = launch_api(run_dir, relaunch["jar"], env, "api_after_failover.log")
+                failover["api_ready_at"] = time.time()
+                print(f"API restarted on the promoted replica after "
+                      f"{round(failover['api_ready_at'] - failover['killed_at'], 1)} s", flush=True)
+        monitor = None
+        if not phase.startswith("failover"):
+            monitor = ReplicationMonitor(run_dir / f"{phase}_replication.csv")
+            monitor.start()
+        try:
+            phase_metadata["exit_code"] = run_locust(run_dir, phase, users, seconds, locustfile, fixtures,
+                                                     api["process"], metadata, extra_env, during)
+        finally:
+            if monitor is not None:
+                phase_metadata["replication"] = monitor.stop()
+        if phase.startswith("backup_on"):
+            durations = phase_metadata["backup"]
+            phase_metadata["backup"] = {
+                "dumps": len(durations), "avg_seconds": round(sum(durations) / len(durations), 2) if durations else None,
+                "max_seconds": max(durations) if durations else None,
+                "bytes": Path("/tmp/replica-backup-0.sql.gz").stat().st_size if durations else None}
+        if phase.startswith("failover"):
+            phase_metadata["failover"] = failover_result(
+                ack_path, failover["killed_at"], failover["promoted_at"], failover.get("api_ready_at"))
+            phase_metadata["failover"]["kill_after_seconds"] = kill_after
+            phase_metadata["failover"]["stock_integrity"] = load_product_integrity(replica_sql)
+            phase_metadata["failover"]["ok"] = (phase_metadata["failover"]["lost_acknowledged_orders"] == 0
+                                                and phase_metadata["failover"]["stock_integrity"]["ok"])
+        else:
+            if hot_product_id is not None:
+                settle = wait_for_orders_to_settle(hot_product_id)
+                success = locust_successes(run_dir, phase)
+                phase_metadata["hot_product_id"] = hot_product_id
+                phase_metadata["integrity"] = hot_product_integrity(hot_product_id, DEFAULT_HOT_STOCK, success, settle)
+            else:
+                time.sleep(3)  # let requests that were in flight when Locust stopped commit
+            phase_metadata["replication"].update(compare_with_replica())
+            if hot_product_id is not None:
+                phase_metadata["integrity_replica"] = hot_product_integrity(
+                    hot_product_id, DEFAULT_HOT_STOCK, phase_metadata["integrity"]["locust_201"],
+                    phase_metadata["integrity"]["settle_seconds"], query=replica_sql)
+        metadata["phases"][phase] = phase_metadata
+        save()
+        if phase == "backup_on_30" or (smoke and phase.startswith("backup_on")):
+            metadata["restore"] = restore_check()
+            save()
+        results = build_report(run_dir)
+        row = next((item for item in results if item["phase"] == phase), None)
+        if row:
+            print(f"Phase {phase} finished: RPS={row['rps']}, failures={row['failures']} "
+                  f"({row['failure_percent']}%), p95={row['p95_ms']}ms", flush=True)
+        print(f"Phase {phase} details: {json.dumps({k: v for k, v in phase_metadata.items() if k not in ('users', 'duration_seconds')})}",
+              flush=True)
+
+
+def restore_check():
+    """Dump the idle replica, restore into a scratch schema on the primary (not replicated) and compare."""
+    wait_for_replica()
+    path = Path("/tmp/replica-restore-check.sql.gz")
+    dump_seconds = dump_replica(path)
+    mysql("SET SESSION sql_log_bin=0; CREATE DATABASE restore_check")
+    started = time.monotonic()
+    with path.open("rb") as source:
+        gunzip = subprocess.Popen(["gunzip", "-c"], stdin=source, stdout=subprocess.PIPE)
+        load = subprocess.run(["mysql", "-uroot", "--init-command=SET SESSION sql_log_bin=0", "restore_check"],
+                              stdin=gunzip.stdout, capture_output=True)
+        gunzip.stdout.close()
+        gunzip.wait()
+    restore_seconds = round(time.monotonic() - started, 2)
+    try:
+        if load.returncode != 0:
+            raise RuntimeError(f"Restore failed: {load.stderr.decode(errors='replace')[-300:]}")
+        restored = table_checksums(mysql, "restore_check")
+        source = table_checksums(replica_sql)
+        different = sorted(table for table in CHECKSUM_TABLES if restored.get(table) != source.get(table))
+    finally:
+        mysql("SET SESSION sql_log_bin=0; DROP DATABASE IF EXISTS restore_check")
+    result = {"bytes": path.stat().st_size, "dump_seconds": dump_seconds, "restore_seconds": restore_seconds,
+              "orders": int(replica_sql("SELECT COUNT(*) FROM single_store_team.orders")),
+              "different_tables": different, "checksums_match": not different}
+    print(f"Restore check: {result}", flush=True)
+    return result
+
+
 def main():
     if not WORKING.is_dir() or getattr(os, "geteuid", lambda: -1)() != 0 or platform.system() != "Linux":
         raise RuntimeError("Only run this script as root inside a Kaggle Linux CPU notebook")
@@ -486,10 +946,13 @@ def main():
     print(f"Evidence directory: {run_dir}", flush=True)
     process = None
     api_log = None
+    replica = None
     try:
         prepare_system()
+        if scenario == "replication":
+            replica = start_replication(run_dir)
         database_password, mysql_version = prepare_mysql()
-        process, api_log, admin_email, admin_password = start_api(run_dir, database_password)
+        process, api_log, admin_email, admin_password, relaunch = start_api(run_dir, database_password)
         metadata = {
             "started_at_utc": datetime.now(timezone.utc).isoformat(),
             "environment": "Kaggle CPU Notebook", "scenario": scenario,
@@ -501,18 +964,23 @@ def main():
             "phases": {},
         }
         (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-        run_phases(run_dir, metadata, admin_email, admin_password, process, scenario)
+        if scenario == "replication":
+            api = {"process": process, "log": api_log}
+            try:
+                run_replication(run_dir, metadata, admin_email, admin_password, api, relaunch)
+            finally:
+                process, api_log = api["process"], api["log"]
+        else:
+            run_phases(run_dir, metadata, admin_email, admin_password, process, scenario)
         print(f"Finished. Download {run_dir} (CSV, HTML, logs, REPORT.md).", flush=True)
     finally:
-        if process is not None:
-            process.terminate()
-            try:
-                process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+        stop_process(process)
         if api_log is not None:
             api_log.close()
+        if replica is not None:
+            stop_process(replica, timeout=60)
+            if REPLICA_ERROR_LOG.is_file():
+                shutil.copy(REPLICA_ERROR_LOG, run_dir / "replica_mysqld.log")
 
 
 if __name__ == "__main__":

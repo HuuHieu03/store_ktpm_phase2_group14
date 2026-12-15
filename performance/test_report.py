@@ -104,6 +104,51 @@ class ReportTest(unittest.TestCase):
             self.assertIn("| retry_nokey_50 | 400 | 800 | 400 | 2.0 | KHÔNG |", report)
             self.assertIn("| retry_key_50 | 400 | 403 | 3 | 1.008 | OK |", report)
 
+    def test_replication_report_shows_lag_backup_restore_and_failover(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            lag = {"samples": 180, "lag_p50_ms": 12.5, "lag_p95_ms": 85.0, "lag_max_ms": 140.2,
+                   "catchup_ms": 30, "tables_checked": 9, "different_tables": [], "checksums_match": True}
+            stock = {"initial_stock": 1_000_000, "sold": 500, "orders_created": 500, "locust_201": 498,
+                     "stock_after": 999_500, "movements_sum": 999_500, "settle_seconds": 3.0, "ok": True}
+            phases = {
+                "repl_hotspot_100": {"users": 100, "duration_seconds": 60, "exit_code": 0,
+                                     "replication": lag, "integrity": stock, "integrity_replica": stock},
+                "backup_off_30": {"users": 30, "duration_seconds": 60, "exit_code": 0, "replication": lag},
+                "backup_on_30": {"users": 30, "duration_seconds": 60, "exit_code": 0, "replication": lag,
+                                 "backup": {"dumps": 12, "avg_seconds": 2.1, "max_seconds": 3.4, "bytes": 2048}},
+                "failover_30": {"users": 30, "duration_seconds": 120, "exit_code": 1, "failover": {
+                    "kill_after_seconds": 40, "promote_seconds": 0.3, "api_ready_seconds": 24.5,
+                    "rto_seconds": 25.1, "acknowledged_before_kill": 900, "lost_acknowledged_orders": 0,
+                    "acknowledged_after_kill": 1500, "ok": True,
+                    "stock_integrity": {"products_checked": 100, "inconsistent_products": 0, "ok": True}}},
+            }
+            for phase, p95 in (("repl_hotspot_100", 300), ("backup_off_30", 40), ("backup_on_30", 45),
+                               ("failover_30", 900)):
+                with (run_dir / f"{phase}_stats.csv").open("w", encoding="utf-8", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=[
+                        "Name", "Request Count", "Failure Count", "Requests/s", "50%", "95%", "99%",
+                    ])
+                    writer.writeheader()
+                    writer.writerow({"Name": "Aggregated", "Request Count": 1000, "Failure Count": 0,
+                                     "Requests/s": 20, "50%": 20, "95%": p95, "99%": p95 * 2})
+            (run_dir / "metadata.json").write_text(json.dumps({
+                "started_at_utc": "2026-12-15T00:00:00+00:00", "git_commit": "repl-sha",
+                "environment": "test fixture", "scenario": "replication", "cpu_count": 4,
+                "memory_gb": 30, "java_version": "21", "mysql_version": "8.0",
+                "locust_version": "2.32.1", "phases": phases,
+                "restore": {"bytes": 4096, "dump_seconds": 1.2, "restore_seconds": 3.5, "orders": 2000,
+                            "different_tables": [], "checksums_match": True}}), encoding="utf-8")
+            build_report(run_dir)
+            report = (run_dir / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("## Replication master–slave", report)
+            self.assertIn("| repl_hotspot_100 | 180 | 12.5 | 85.0 | 140.2 | 30 | khớp |", report)
+            self.assertIn("| repl_hotspot_100 (replica) | 1000000 | 500 | 500 | 498 | 999500 | 999500 | OK |", report)
+            self.assertIn("| backup_on_30 | 12 | 2.1 | 3.4 | 2048 | 40.0 | 45.0 |", report)
+            self.assertIn("Khôi phục vào schema trống: 3.5 s.", report)
+            self.assertIn("| failover_30 | 40 | 0.3 | 24.5 | 25.1 | 900 | 0 | 1500 | OK (100 SP) | OK |", report)
+            self.assertIn("`replica_mysqld.log`", report)
+
     def test_declared_phase_without_csv_is_not_silently_omitted(self):
         with tempfile.TemporaryDirectory() as directory:
             run_dir = Path(directory)
