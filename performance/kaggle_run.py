@@ -73,6 +73,22 @@ REPLICATION_PHASES = (
 )
 REPLICATION_SMOKE = {"users": 10, "seconds": 25, "failover_seconds": 45, "kill_after": 15}
 FAILOVER_KILL_AFTER = 40
+# Spec L9 part 2: catalog reads from the replica. Each pair runs the same load with the read replica off and on;
+# the API is restarted to switch. Order keeps every off/on pair adjacent and needs three restarts.
+READ_REPLICA_PHASES = (
+    ("mixed_off_100", 100, 90, False),      # AC-9: where catalog SELECTs run, CPU per mysqld, p95
+    ("mixed_on_100", 100, 90, True),
+    ("degraded_on_30", 30, 90, True),       # AC-7: primary killed at 30 s, back at 60 s; catalog success rate
+    ("degraded_off_30", 30, 90, False),
+    ("busy_off_30", 30, 90, False),         # AC-10: primary pinned to one core and busy with searches
+    ("busy_on_30", 30, 90, True),
+)
+READ_REPLICA_SMOKE = {"users": 10, "seconds": 30, "outage": (10, 20), "seed_products": 5000}
+DEGRADED_OUTAGE = (30, 60)                  # seconds into the phase: kill the primary, start it again
+BUSY_SEED_PRODUCTS = 50000
+BUSY_SEARCHERS, BUSY_BUYERS = 20, 10
+SEED_WORDS = ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet",
+              "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango")
 SCENARIOS = {
     "stress": {"locustfile": "performance/locustfile.py", "phases": PHASES},
     "hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": HOTSPOT_PHASES},
@@ -80,6 +96,9 @@ SCENARIOS = {
     "retry": {"locustfile": "performance/locustfile_retry.py", "phases": RETRY_PHASES},
     # Runs through run_replication(), not run_phases(): several locustfiles plus backup and failover steps.
     "replication": {"locustfile": "performance/locustfile.py", "phases": REPLICATION_PHASES},
+    # Runs through run_read_replica(): restarts the API to switch the read replica off and on.
+    "read_replica": {"locustfile": "performance/locustfile.py",
+                     "phases": tuple(phase[:3] for phase in READ_REPLICA_PHASES)},
 }
 # Scenarios where every user buys one shared SKU, so stock integrity can be checked per phase.
 SHARED_SKU_SCENARIOS = ("hotspot", "retry")
@@ -383,10 +402,12 @@ class ResourceSampler(threading.Thread):
                 self.processes[label] = psutil.Process(pid)
             except psutil.Error:
                 pass
-        # One mysqld normally; two in the replication scenario (mysqld = first found, then mysqld_2).
-        servers = [proc for proc in psutil.process_iter(["name"]) if proc.info["name"] == "mysqld"]
-        for number, mysqld in enumerate(servers, start=1):
-            self.processes["mysqld" if number == 1 else f"mysqld_{number}"] = mysqld
+        # One mysqld normally; in the replication scenarios "mysqld" is the primary and "mysqld_2" the
+        # replica (the one started on REPLICA_DATADIR), whatever order they were started in.
+        for proc in psutil.process_iter(["name", "cmdline", "status"]):
+            if proc.info["name"] == "mysqld" and proc.info["status"] != psutil.STATUS_ZOMBIE:
+                is_replica = any(str(REPLICA_DATADIR) in part for part in (proc.info["cmdline"] or []))
+                self.processes["mysqld_2" if is_replica else "mysqld"] = proc
 
     def run(self):
         labels = list(self.processes)
@@ -757,15 +778,31 @@ def load_product_integrity(query):
     return {"products_checked": products, "inconsistent_products": bad, "ok": bad == 0}
 
 
+def live_mysqld():
+    """[(pid, command line)] of running mysqld processes. A killed mysqld whose parent never reaps it stays
+    listed as a zombie (state Z, empty command line); those are skipped."""
+    listing = subprocess.run(["pgrep", "-a", "-x", "mysqld"], capture_output=True, text=True).stdout
+    alive = []
+    for line in listing.splitlines():
+        pid = int(line.split()[0])
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except (FileNotFoundError, IndexError):
+            continue
+        if state != "Z":
+            alive.append((pid, line))
+    return alive
+
+
 def kill_primary():
     """SIGKILL the primary mysqld (and mysqld_safe first, which would restart it). Return the kill time."""
     for pid in subprocess.run(["pgrep", "-x", "mysqld_safe"], capture_output=True, text=True).stdout.split():
         os.kill(int(pid), signal.SIGKILL)
     # Every mysqld except the replica, which is the one started with REPLICA_DATADIR.
-    listing = subprocess.run(["pgrep", "-a", "-x", "mysqld"], capture_output=True, text=True).stdout
-    primaries = [int(line.split()[0]) for line in listing.splitlines() if str(REPLICA_DATADIR) not in line]
+    servers = live_mysqld()
+    primaries = [pid for pid, line in servers if str(REPLICA_DATADIR) not in line]
     if len(primaries) != 1:
-        raise RuntimeError(f"Expected one primary mysqld, found: {listing.strip()}")
+        raise RuntimeError(f"Expected one primary mysqld, found: {[line for _, line in servers]}")
     killed_at = time.time()
     os.kill(primaries[0], signal.SIGKILL)
     return killed_at
@@ -984,6 +1021,248 @@ def restore_check():
     return result
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Spec L9 part 2: public catalog reads from the replica (scenario "read_replica")
+
+# Catalog reads = product search (page + count, both with LIKE) and product detail by id. Order placement also
+# reads products, but with "id IN (...)", "FOR UPDATE" or "SELECT stock_quantity ..."; those are excluded.
+PRODUCT_DIGESTS = ("FROM performance_schema.events_statements_summary_by_digest WHERE SCHEMA_NAME = 'single_store_team' "
+                   "AND DIGEST_TEXT LIKE 'SELECT%`products`%'")
+CATALOG_FILTER = ("AND DIGEST_TEXT NOT LIKE '%FOR UPDATE%' AND DIGEST_TEXT NOT LIKE '%IN (%' "
+                  "AND DIGEST_TEXT NOT LIKE 'SELECT `stock_quantity`%'")
+CATALOG_SELECTS = f"SELECT COALESCE(SUM(COUNT_STAR), 0) {PRODUCT_DIGESTS} {CATALOG_FILTER}"
+OTHER_PRODUCT_SELECTS = (f"SELECT COALESCE(SUM(COUNT_STAR), 0) {PRODUCT_DIGESTS} "
+                         f"AND NOT (DIGEST_TEXT NOT LIKE '%FOR UPDATE%' AND DIGEST_TEXT NOT LIKE '%IN (%' "
+                         "AND DIGEST_TEXT NOT LIKE 'SELECT `stock_quantity`%')")
+TOP_PRODUCT_DIGESTS = f"SELECT COUNT_STAR, LEFT(DIGEST_TEXT, 200) {PRODUCT_DIGESTS} ORDER BY COUNT_STAR DESC LIMIT 8"
+
+
+def reset_statement_counts():
+    for query in (mysql, replica_sql):
+        query("TRUNCATE performance_schema.events_statements_summary_by_digest")
+
+
+def statement_counts():
+    """Product SELECTs the application sent to each server since reset_statement_counts().
+
+    "catalog" = search and detail reads; "other" = the reads of order placement (see CATALOG_FILTER). The
+    most frequent product digests are kept so the classification can be audited."""
+    counts = {}
+    for server, query in (("primary", mysql), ("replica", replica_sql)):
+        top = [line.split("\t", 1) for line in query(TOP_PRODUCT_DIGESTS).splitlines() if "\t" in line]
+        counts[server] = {"catalog_selects": int(query(CATALOG_SELECTS)),
+                          "other_product_selects": int(query(OTHER_PRODUCT_SELECTS)),
+                          "top_product_digests": [[int(count), text] for count, text in top]}
+    catalog_total = counts["primary"]["catalog_selects"] + counts["replica"]["catalog_selects"]
+    counts["replica_catalog_share"] = (round(counts["replica"]["catalog_selects"] / catalog_total, 4)
+                                       if catalog_total else None)
+    return counts
+
+
+def resource_means(run_dir, phase):
+    """Mean CPU% (of one core) per process over a phase, from *_resources.csv."""
+    path = run_dir / f"{phase}_resources.csv"
+    if not path.is_file():
+        return {}
+    with path.open(encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    means = {}
+    for column in (rows[0].keys() if rows else ()):
+        if column.endswith("_cpu_percent"):
+            values = [float(row[column]) for row in rows if row[column] not in ("", None)]
+            if values:
+                means[column.replace("_cpu_percent", "")] = round(sum(values) / len(values), 1)
+    return means
+
+
+def set_read_replica(run_dir, api, relaunch, enabled, metadata):
+    """Restart the API with the read replica on or off (same JAR, same JWT secret)."""
+    if api.get("read_replica") == enabled:
+        return
+    stop_process(api["process"])
+    api["log"].close()
+    env = {**relaunch["env"], "READ_REPLICA_ENABLED": "true" if enabled else "false",
+           "READ_REPLICA_URL": database_url(REPLICA_PORT)}
+    name = f"api_read_replica_{'on' if enabled else 'off'}_{len(metadata.setdefault('api_restarts', [])) + 1}.log"
+    started = time.time()
+    api["process"], api["log"] = launch_api(run_dir, relaunch["jar"], env, name)
+    api["read_replica"] = enabled
+    metadata["api_restarts"].append({"read_replica": enabled, "log": name,
+                                     "seconds": round(time.time() - started, 1)})
+    print(f"API restarted with the read replica {'on' if enabled else 'off'} ({name})", flush=True)
+
+
+def outage_window_rates(events_path, killed_at, restarted_at):
+    """Success rate per request kind inside [killed_at, restarted_at] and outside it."""
+    inside, outside = {}, {}
+    if events_path.is_file():
+        for line in events_path.read_text(encoding="utf-8").splitlines():
+            parts = line.split("\t")
+            if len(parts) != 3:
+                continue
+            at, kind, ok = float(parts[0]), parts[1], parts[2] == "1"
+            bucket = inside if killed_at <= at <= restarted_at else outside
+            total, good = bucket.get(kind, (0, 0))
+            bucket[kind] = (total + 1, good + ok)
+
+    def rates(bucket):
+        return {kind: {"requests": total, "ok": good, "success_percent": round(100 * good / total, 1)}
+                for kind, (total, good) in sorted(bucket.items())}
+    return {"outage": rates(inside), "outside": rates(outside)}
+
+
+def start_primary():
+    """Start the primary mysqld directly: Ubuntu's mysqld_safe refuses to start while another mysqld (the
+    replica) is running. Same configuration as before (/etc/mysql, including the replication settings)."""
+    # The killed mysqld may linger as a zombie, so its socket lock files still name a "live" pid. The replica
+    # uses its own socket (REPLICA_SOCKET) and has X Protocol off, so these files are the primary's only.
+    for name in ("mysqld.sock", "mysqld.sock.lock", "mysqlx.sock", "mysqlx.sock.lock"):
+        Path("/var/run/mysqld", name).unlink(missing_ok=True)
+    with Path("/var/log/mysql/primary-restart.log").open("a") as log:
+        subprocess.Popen(["mysqld", "--user=mysql"], stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    for _ in range(60):
+        try:
+            mysql("SELECT 1")
+            return
+        except subprocess.CalledProcessError:
+            time.sleep(1)
+    raise RuntimeError("Primary MySQL did not come back after the outage")
+
+
+def seed_busy_products(count):
+    """`count` ACTIVE products named from SEED_WORDS, inserted on the primary in one statement (replicated)."""
+    words = ", ".join(f"'{word}'" for word in SEED_WORDS)
+    started = time.monotonic()
+    mysql("SET SESSION cte_max_recursion_depth = 1000000; "
+          "INSERT INTO single_store_team.products (sku, name, description, price, stock_quantity, status) "
+          f"WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < {count}) "
+          f"SELECT CONCAT('SEED-', n), CONCAT(ELT(1 + n % 20, {words}), ' ', n % 100, ' ', "
+          f"ELT(1 + (n DIV 20) % 20, {words})), 'seed for the busy-primary phases', 1000, 0, 'ACTIVE' FROM seq")
+    wait_for_replica()
+    return {"products": count, "seconds": round(time.monotonic() - started, 1)}
+
+
+def process_threads(pid):
+    try:
+        return [int(tid) for tid in os.listdir(f"/proc/{pid}/task")]
+    except FileNotFoundError:
+        return []
+
+
+def pin(pid, cpus):
+    """CPU affinity for every thread of `pid` (new threads inherit it from their creator)."""
+    for tid in process_threads(pid):
+        try:
+            os.sched_setaffinity(tid, cpus)
+        except OSError:
+            pass
+
+
+def mysqld_pids():
+    return {"replica" if str(REPLICA_DATADIR) in line else "primary": pid for pid, line in live_mysqld()}
+
+
+def busy_pinning(api_pid):
+    """Primary on CPU 0, replica on CPU 1, API and Locust on the rest: the primary behaves like a separate,
+    small and busy machine. Returns the plan, or None when there are fewer than 4 CPUs."""
+    cpus = sorted(os.sched_getaffinity(0))
+    if len(cpus) < 4:
+        return None
+    servers = mysqld_pids()
+    plan = {"primary": {cpus[0]}, "replica": {cpus[1]}, "api": set(cpus[2:])}
+    pin(servers["primary"], plan["primary"])
+    pin(servers["replica"], plan["replica"])
+    pin(api_pid, plan["api"])
+    return {name: sorted(value) for name, value in plan.items()}
+
+
+def unpin(api_pid):
+    every = set(os.sched_getaffinity(0))
+    for pid in [*mysqld_pids().values(), api_pid]:
+        pin(pid, every)
+
+
+def run_read_replica(run_dir, metadata, admin_email, admin_password, api, relaunch):
+    """Phases of READ_REPLICA_PHASES (spec L9 part 2: AC-7, AC-9, AC-10)."""
+    admin_token = api_post("/api/auth/login", {"email": admin_email, "password": admin_password})["accessToken"]
+    with urllib.request.urlopen(HOST + "/api/products?page=0&size=20", timeout=30) as response:
+        public_product_ids = [item["id"] for item in json.load(response)["items"]]
+    if not public_product_ids:
+        raise RuntimeError("No products available for detail GET task")
+    smoke = os.environ.get("LOAD_SMOKE_ONLY") == "1"
+    metadata["read_replica_smoke"] = smoke
+    api["read_replica"] = False
+    pool = []
+    seeded = False
+
+    def save():
+        (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+
+    for phase, users, seconds, enabled in READ_REPLICA_PHASES:
+        if smoke:
+            users, seconds = min(users, READ_REPLICA_SMOKE["users"]), READ_REPLICA_SMOKE["seconds"]
+        busy = phase.startswith("busy")
+        if busy and not seeded:
+            metadata["busy_seed"] = seed_busy_products(
+                READ_REPLICA_SMOKE["seed_products"] if smoke else BUSY_SEED_PRODUCTS)
+            seeded = True
+            save()
+        set_read_replica(run_dir, api, relaunch, enabled, metadata)
+        fixtures = prepare_fixtures(users, pool, admin_token, public_product_ids)
+        phase_metadata = {"users": users, "duration_seconds": seconds, "read_replica": enabled}
+        locustfile, extra_env, during = "performance/locustfile.py", {}, None
+        outage = {}
+        if phase.startswith("degraded"):
+            locustfile = "performance/locustfile_degraded.py"
+            events_path = run_dir / f"{phase}_events.tsv"
+            extra_env = {"LOAD_EVENTS_PATH": str(events_path)}
+            kill_at, back_at = READ_REPLICA_SMOKE["outage"] if smoke else DEGRADED_OUTAGE
+
+            def during(locust, kill_at=kill_at, back_at=back_at):
+                time.sleep(kill_at)
+                outage["killed_at"] = kill_primary()
+                print(f"Primary killed at +{kill_at}s", flush=True)
+                time.sleep(max(0.0, back_at - kill_at))
+                start_primary()
+                outage["restarted_at"] = time.time()
+                print(f"Primary back after {round(outage['restarted_at'] - outage['killed_at'], 1)} s", flush=True)
+        elif busy:
+            locustfile = "performance/locustfile_busy.py"
+            searchers = min(BUSY_SEARCHERS, users * 2 // 3)
+            extra_env = {"LOAD_SEARCHERS": str(searchers), "LOAD_BUYERS": str(users - searchers),
+                         "LOAD_SEED_WORDS": ",".join(SEED_WORDS)}
+            phase_metadata["pinning"] = busy_pinning(api["process"].pid)
+
+            def during(locust):
+                if phase_metadata["pinning"]:
+                    time.sleep(1)
+                    pin(locust.pid, set(phase_metadata["pinning"]["api"]))
+        reset_statement_counts()
+        try:
+            phase_metadata["exit_code"] = run_locust(run_dir, phase, users, seconds, locustfile, fixtures,
+                                                     api["process"], metadata, extra_env, during)
+        finally:
+            if busy and phase_metadata.get("pinning"):
+                unpin(api["process"].pid)
+        phase_metadata["statements"] = statement_counts()
+        phase_metadata["cpu_mean_percent"] = resource_means(run_dir, phase)
+        if outage:
+            phase_metadata["outage"] = {
+                "kill_at_seconds": kill_at, "seconds_down": round(outage["restarted_at"] - outage["killed_at"], 1),
+                **outage_window_rates(events_path, outage["killed_at"], outage["restarted_at"])}
+        time.sleep(3)  # let requests that were in flight when Locust stopped commit
+        phase_metadata["replication"] = compare_with_replica()
+        metadata["phases"][phase] = phase_metadata
+        save()
+        results = build_report(run_dir)
+        row = next((item for item in results if item["phase"] == phase), None)
+        if row:
+            print(f"Phase {phase} finished: RPS={row['rps']}, failures={row['failures']} "
+                  f"({row['failure_percent']}%), p95={row['p95_ms']}ms", flush=True)
+        print(f"Phase {phase} details: {json.dumps({k: v for k, v in phase_metadata.items() if k not in ('users', 'duration_seconds')})}",
+              flush=True)
+
+
 def main():
     if not WORKING.is_dir() or getattr(os, "geteuid", lambda: -1)() != 0 or platform.system() != "Linux":
         raise RuntimeError("Only run this script as root inside a Kaggle Linux CPU notebook")
@@ -1000,7 +1279,7 @@ def main():
     replica = None
     try:
         prepare_system()
-        if scenario == "replication":
+        if scenario in ("replication", "read_replica"):
             replica = start_replication(run_dir)
         database_password, mysql_version = prepare_mysql()
         process, api_log, admin_email, admin_password, relaunch = start_api(run_dir, database_password)
@@ -1015,10 +1294,11 @@ def main():
             "phases": {},
         }
         (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-        if scenario == "replication":
+        if scenario in ("replication", "read_replica"):
             api = {"process": process, "log": api_log}
             try:
-                run_replication(run_dir, metadata, admin_email, admin_password, api, relaunch)
+                runner = run_replication if scenario == "replication" else run_read_replica
+                runner(run_dir, metadata, admin_email, admin_password, api, relaunch)
             finally:
                 process, api_log = api["process"], api["log"]
         else:

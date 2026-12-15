@@ -1,5 +1,6 @@
 package vn.edu.sales.config;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,9 +32,11 @@ public class ApplicationBeanConfig {
     }
 
     @Bean
-    ProductService productService(ProductRepository products, InventoryStore inventory,
-                                  TransactionRunner transactions, UserRepository users) {
-        return new ProductService(products, inventory, transactions, users);
+    ProductService productService(ProductRepository products, ObjectProvider<ProductCatalog> catalog,
+                                  InventoryStore inventory, TransactionRunner transactions, UserRepository users) {
+        // A replica-aware catalog exists only with app.read-replica.enabled=true; otherwise read the primary.
+        return new ProductService(products, catalog.getIfAvailable(() -> ProductCatalog.from(products)),
+                inventory, transactions, users);
     }
 
     @Bean

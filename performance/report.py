@@ -42,6 +42,18 @@ SCENARIO_NOTES = {
         "và `api.log` (API cũ) có lỗi `Communications link failure` sau lúc kill; API mới ghi vào "
         "`api_after_failover.log`.",
     ],
+    "read_replica": [
+        "- Kịch bản read_replica (L9 phần 2): primary (3306) + replica (3307) như kịch bản replication. Mỗi cặp pha "
+        "chạy cùng tải hai lần, tắt (`*_off_*`) rồi bật (`*_on_*`) đọc danh mục từ replica; runner khởi động lại "
+        "API để đổi chế độ.",
+        "- Số SELECT lấy từ `performance_schema` của từng server, reset ngay trước pha và đọc ngay khi Locust dừng; "
+        "chỉ đếm câu chạy trên `single_store_team`. \"SELECT danh mục\" = tìm kiếm (trang + đếm) và chi tiết sản "
+        "phẩm; câu đọc `products` của luồng đặt hàng (`id IN (...)`, `FOR UPDATE`, đọc lại `stock_quantity`) đếm riêng "
+        "và luôn chạy trên primary.",
+        "- Pha `degraded_*`: giữa pha runner `kill -9` primary rồi bật lại; lỗi đặt hàng trong khoảng đó là kỳ vọng.",
+        "- Pha `busy_*`: thêm sản phẩm `SEED-`, ghim primary vào 1 lõi, replica 1 lõi, API + Locust các lõi còn lại, "
+        "để mô phỏng DB chính chạy trên máy riêng và đang bận vì tìm kiếm.",
+    ],
 }
 
 
@@ -162,6 +174,91 @@ def replication_sections(metadata, results):
     return lines
 
 
+def named_p95(run_dir, phase, name):
+    """p95 of one request name in a phase's *_stats.csv, or None."""
+    path = run_dir / f"{phase}_stats.csv"
+    if not path.is_file():
+        return None
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        row = next((item for item in csv.DictReader(stream) if item.get("Name") == name), None)
+    return float(row["95%"]) if row and row.get("95%") not in (None, "", "N/A") else None
+
+
+def read_replica_sections(metadata, results, run_dir):
+    """Tables for spec L9 part 2 (AC-9, AC-7, AC-10); empty for other scenarios."""
+    phases = metadata["phases"]
+    p95 = {row["phase"]: row["p95_ms"] for row in results}
+    lines = []
+
+    def onoff(config):
+        return "bật" if config.get("read_replica") else "tắt"
+
+    mixed = [(phase, config) for phase, config in phases.items()
+             if config.get("statements") and phase.startswith("mixed")]
+    if mixed:
+        lines += [
+            "",
+            "## Đọc danh mục từ replica: SELECT trên từng server (AC-9)",
+            "",
+            "`% replica` = phần SELECT danh mục chạy trên replica. CPU = trung bình % của một lõi trong pha.",
+            "",
+            "| Pha | Replica | SELECT danh mục primary | SELECT danh mục replica | % replica | SELECT sản phẩm khi đặt hàng (primary) | "
+            "CPU primary | CPU replica | CPU API | p95 ms |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for phase, config in mixed:
+            counts, cpu = config["statements"], config.get("cpu_mean_percent", {})
+            share = counts.get("replica_catalog_share")
+            lines.append(f"| {phase} | {onoff(config)} | {counts['primary']['catalog_selects']} | "
+                         f"{counts['replica']['catalog_selects']} | "
+                         f"{'' if share is None else round(100 * share, 1)} | "
+                         f"{counts['primary'].get('other_product_selects', '')} | "
+                         f"{cpu.get('mysqld', '')} | {cpu.get('mysqld_2', '')} | {cpu.get('api', '')} | "
+                         f"{p95.get(phase, '')} |")
+    degraded = [(phase, config) for phase, config in phases.items() if config.get("outage")]
+    if degraded:
+        lines += [
+            "",
+            "## Xem sản phẩm khi mất DB chính (AC-7)",
+            "",
+            "Tỉ lệ thành công tính trên từng request, trong khoảng từ lúc `kill -9` primary tới lúc primary chạy lại.",
+            "",
+            "| Pha | Replica | Kill ở giây | Primary chết s | GET danh mục trong khoảng | Thành công % | "
+            "Đặt hàng trong khoảng | Thành công % | GET danh mục ngoài khoảng, thành công % |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for phase, config in degraded:
+            row = config["outage"]
+            inside, outside = row.get("outage", {}), row.get("outside", {})
+            catalog, order = inside.get("catalog", {}), inside.get("order", {})
+            lines.append(f"| {phase} | {onoff(config)} | {row.get('kill_at_seconds', '')} | "
+                         f"{row.get('seconds_down', '')} | {catalog.get('requests', 0)} | "
+                         f"{catalog.get('success_percent', '')} | {order.get('requests', 0)} | "
+                         f"{order.get('success_percent', '')} | "
+                         f"{outside.get('catalog', {}).get('success_percent', '')} |")
+    busy = [(phase, config) for phase, config in phases.items() if phase.startswith("busy")]
+    if busy:
+        lines += [
+            "",
+            "## DB chính bận: đặt hàng có nhanh hơn khi tìm kiếm chạy trên replica? (AC-10)",
+            "",
+            "| Pha | Replica | Ghim CPU | p95 đặt hàng ms | p95 tìm kiếm ms | SELECT danh mục primary | "
+            "SELECT danh mục replica | CPU primary | CPU replica |",
+            "|---|---|---|---:|---:|---:|---:|---:|---:|",
+        ]
+        for phase, config in busy:
+            counts, cpu = config.get("statements", {}), config.get("cpu_mean_percent", {})
+            pinning = config.get("pinning")
+            lines.append(f"| {phase} | {onoff(config)} | "
+                         f"{'primary ' + str(pinning['primary']) + ', replica ' + str(pinning['replica']) if pinning else 'không (< 4 CPU)'} | "
+                         f"{named_p95(run_dir, phase, 'POST /api/orders')} | "
+                         f"{named_p95(run_dir, phase, 'GET /api/products/search (busy)')} | "
+                         f"{counts.get('primary', {}).get('catalog_selects', '')} | "
+                         f"{counts.get('replica', {}).get('catalog_selects', '')} | "
+                         f"{cpu.get('mysqld', '')} | {cpu.get('mysqld_2', '')} |")
+    return lines
+
+
 def build_report(run_dir):
     metadata = json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
     results = [read_phase(run_dir, phase, metadata["phases"][phase])
@@ -238,6 +335,7 @@ def build_report(run_dir):
             lines.append(f"| {phase} | {row['keys_ok']} | {row['orders_created']} | {row['extra_orders']} | "
                          f"{row['orders_per_key']} | {'OK' if row['ok'] else 'KHÔNG'} |")
     lines += replication_sections(metadata, results)
+    lines += read_replica_sections(metadata, results, run_dir)
     locks = [(phase, config["innodb"]) for phase, config in metadata["phases"].items()
              if config.get("innodb")]
     if locks:
@@ -270,7 +368,9 @@ def build_report(run_dir):
         "`metadata.json`, `summary.csv`, `*_stats.csv`, `*_failures.csv`, "
         "`*_stats_history.csv`, `*_report.html`, `*_resources.csv`, `*_locust.log`, `api.log`"
         + ("; replication: `*_replication.csv`, `failover_*_acks.tsv`, `api_after_failover.log`, "
-           "`replica_mysqld.log`." if scenario == "replication" else "."),
+           "`replica_mysqld.log`." if scenario == "replication" else
+           "; read_replica: `degraded_*_events.tsv`, `api_read_replica_*.log`, `replica_mysqld.log`."
+           if scenario == "read_replica" else "."),
         "",
     ]
     api_log = run_dir / "api.log"

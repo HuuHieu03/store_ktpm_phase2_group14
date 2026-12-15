@@ -150,6 +150,51 @@ class ReportTest(unittest.TestCase):
             self.assertIn("| failover_30 | 40 | 210 | 2.8 | 3.1 | 24.5 | 25.1 | 902 | 0 | 0 | 1500 | OK (100 SP) | OK |", report)
             self.assertIn("`replica_mysqld.log`", report)
 
+    def test_read_replica_report_shows_select_split_outage_and_busy_tables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            def counts(primary, replica):
+                return {"primary": {"catalog_selects": primary, "other_product_selects": 50},
+                        "replica": {"catalog_selects": replica, "other_product_selects": 0},
+                        "replica_catalog_share": round(replica / (primary + replica), 4)}
+            cpu = {"mysqld": 6.0, "mysqld_2": 5.0, "api": 60.0}
+            outage = {"kill_at_seconds": 30, "seconds_down": 30.2,
+                      "outage": {"catalog": {"requests": 400, "ok": 398, "success_percent": 99.5},
+                                 "order": {"requests": 90, "ok": 0, "success_percent": 0.0}},
+                      "outside": {"catalog": {"requests": 800, "ok": 800, "success_percent": 100.0}}}
+            phases = {
+                "mixed_off_100": {"users": 100, "duration_seconds": 90, "read_replica": False,
+                                  "statements": counts(120, 0), "cpu_mean_percent": cpu},
+                "mixed_on_100": {"users": 100, "duration_seconds": 90, "read_replica": True,
+                                 "statements": counts(2, 118), "cpu_mean_percent": cpu},
+                "degraded_on_30": {"users": 30, "duration_seconds": 90, "read_replica": True, "outage": outage},
+                "busy_on_30": {"users": 30, "duration_seconds": 90, "read_replica": True,
+                               "pinning": {"primary": [0], "replica": [1], "api": [2, 3]},
+                               "statements": counts(0, 5000), "cpu_mean_percent": cpu},
+            }
+            for phase in phases:
+                with (run_dir / f"{phase}_stats.csv").open("w", encoding="utf-8", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=[
+                        "Name", "Request Count", "Failure Count", "Requests/s", "50%", "95%", "99%"])
+                    writer.writeheader()
+                    writer.writerow({"Name": "POST /api/orders", "Request Count": 100, "Failure Count": 0,
+                                     "Requests/s": 5, "50%": 30, "95%": 85, "99%": 120})
+                    writer.writerow({"Name": "Aggregated", "Request Count": 1000, "Failure Count": 0,
+                                     "Requests/s": 20, "50%": 20, "95%": 90, "99%": 180})
+            (run_dir / "metadata.json").write_text(json.dumps({
+                "started_at_utc": "2026-12-16T00:00:00+00:00", "git_commit": "rr-sha",
+                "environment": "test fixture", "scenario": "read_replica", "cpu_count": 4,
+                "memory_gb": 30, "java_version": "21", "mysql_version": "8.0",
+                "locust_version": "2.32.1", "phases": phases}), encoding="utf-8")
+            build_report(run_dir)
+            report = (run_dir / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("| mixed_off_100 | tắt | 120 | 0 | 0.0 | 50 | 6.0 | 5.0 | 60.0 | 90.0 |", report)
+            self.assertIn("| mixed_on_100 | bật | 2 | 118 | 98.3 | 50 | 6.0 | 5.0 | 60.0 | 90.0 |", report)
+            self.assertIn("| degraded_on_30 | bật | 30 | 30.2 | 400 | 99.5 | 90 | 0.0 | 100.0 |", report)
+            self.assertIn("| busy_on_30 | bật | primary [0], replica [1] | 85.0 | None | 0 | 5000 | 6.0 | 5.0 |",
+                          report)
+            self.assertIn("`degraded_*_events.tsv`", report)
+
     def test_declared_phase_without_csv_is_not_silently_omitted(self):
         with tempfile.TemporaryDirectory() as directory:
             run_dir = Path(directory)

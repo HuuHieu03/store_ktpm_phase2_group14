@@ -67,6 +67,19 @@ app:
     window: ${AUTH_RATE_LIMIT_WINDOW:1m}
   redis:
     enabled: ${REDIS_ENABLED:false}
+  # Public catalog reads (product list/search/detail) from a MySQL read replica (spec L9). Everything else keeps
+  # reading the primary. Needs GTID replication; without it, or with H2, reads stay on the primary.
+  read-replica:
+    enabled: ${READ_REPLICA_ENABLED:false}
+    url: ${READ_REPLICA_URL:}
+    # Replica used only while at most this far behind; the cache is invalidated again after fence-delay.
+    # Must hold: max-lag < fence-delay < 1s (the staleness bound of the spec).
+    max-lag: ${READ_REPLICA_MAX_LAG:500ms}
+    fence-delay: ${READ_REPLICA_FENCE_DELAY:750ms}
+    probe-interval: ${READ_REPLICA_PROBE_INTERVAL:200ms}
+    query-timeout: ${READ_REPLICA_QUERY_TIMEOUT:1s}
+    connect-timeout: ${READ_REPLICA_CONNECT_TIMEOUT:250ms}
+    pool-size: ${READ_REPLICA_POOL_SIZE:10}
   instance-id: ${INSTANCE_ID:local}
 
 springdoc:
