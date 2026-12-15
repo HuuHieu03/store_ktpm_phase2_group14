@@ -3,12 +3,16 @@ package vn.edu.sales.infrastructure.persistence.product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import vn.edu.sales.application.port.out.ProductPage;
 import vn.edu.sales.domain.model.Product;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -77,6 +81,33 @@ class ReplicaRoutingProductCatalogTest {
         var catalog = catalog(down, replica);
 
         assertThat(price(catalog.searchActive("", 0, 20))).isEqualTo("90.00");
+    }
+
+    /** Answers like a server whose queries all run past the query timeout. */
+    private static JdbcTemplate overloaded() {
+        return new JdbcTemplate() {
+            @Override
+            public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
+                throw new QueryTimeoutException("Statement cancelled due to timeout");
+            }
+        };
+    }
+
+    @Test
+    void slowQueryIsNotRunAgainOnTheOtherServer() {
+        AtomicInteger primaryQueries = new AtomicInteger();
+        JdbcTemplate countingPrimary = new JdbcTemplate(primary.getDataSource()) {
+            @Override
+            public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
+                primaryQueries.incrementAndGet();
+                return super.query(sql, rowMapper, args);
+            }
+        };
+        var catalog = catalog(countingPrimary, overloaded());
+
+        assertThatThrownBy(() -> catalog.searchActive("", 0, 20)).isInstanceOf(QueryTimeoutException.class);
+        assertThatThrownBy(() -> catalog.findById(1L)).isInstanceOf(QueryTimeoutException.class);
+        assertThat(primaryQueries).hasValue(0);
     }
 
     @Test

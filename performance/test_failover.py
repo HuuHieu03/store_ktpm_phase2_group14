@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # kaggle_run imports `report` as a sibling
 
-from performance.kaggle_run import failover_result, gtid_count  # noqa: E402
+from performance.kaggle_run import cpu_set, failover_result, gtid_count  # noqa: E402
 
 
 def write_acks(directory, acks):
@@ -21,6 +21,11 @@ class FailoverResultTest(unittest.TestCase):
         self.assertEqual(gtid_count(""), 0)
         self.assertEqual(gtid_count("3e11fa47-71ca-11e1-9e33-c80aa9429562:1-5:9"), 6)
         self.assertEqual(gtid_count("aaa:1-3,\\nbbb:7"), 4)
+
+    def test_reads_cpu_lists_the_way_proc_writes_them(self):
+        self.assertEqual(cpu_set("2-11"), frozenset(range(2, 12)))
+        self.assertEqual(cpu_set("0"), frozenset({0}))
+        self.assertEqual(cpu_set("0-1,4,6-7"), frozenset({0, 1, 4, 6, 7}))
 
     def test_lost_orders_whose_ids_were_reused_are_not_hidden(self):
         # First Kaggle run: orders 4289-4498 were acknowledged, missing on the promoted replica, and the new

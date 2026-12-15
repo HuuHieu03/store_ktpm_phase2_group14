@@ -1150,12 +1150,41 @@ def process_threads(pid):
 
 
 def pin(pid, cpus):
-    """CPU affinity for every thread of `pid` (new threads inherit it from their creator)."""
+    """CPU affinity for every thread of `pid`; new threads inherit it from their creator. Returns True if every
+    thread now reports exactly `cpus`.
+
+    Runs `taskset -a` as the process owner: Kaggle's container gives root no CAP_SYS_NICE, so root may not
+    change the affinity of mysqld (user mysql), but the owner always may (first Kaggle run: the primary was
+    "pinned" to one core and still used 324% CPU)."""
+    owner = os.stat(f"/proc/{pid}").st_uid
+    cpu_list = ",".join(str(cpu) for cpu in sorted(cpus))
+    result = subprocess.run(["taskset", "-a", "-cp", cpu_list, str(pid)], capture_output=True, text=True,
+                            user=owner)
+    if result.returncode != 0:
+        print(f"taskset {pid} failed: {result.stderr.strip()[-200:]}", flush=True)
+    return affinity_of(pid) == {frozenset(cpus)}
+
+
+def cpu_set(cpu_list):
+    """'0-2,5' -> frozenset({0, 1, 2, 5}) (the format of Cpus_allowed_list in /proc)."""
+    cpus = set()
+    for part in cpu_list.split(","):
+        low, _, high = part.strip().partition("-")
+        cpus.update(range(int(low), int(high or low) + 1))
+    return frozenset(cpus)
+
+
+def affinity_of(pid):
+    """The distinct CPU sets the threads of a process may run on, e.g. {frozenset({0})}."""
+    sets = set()
     for tid in process_threads(pid):
         try:
-            os.sched_setaffinity(tid, cpus)
-        except OSError:
+            for line in Path(f"/proc/{pid}/task/{tid}/status").read_text().splitlines():
+                if line.startswith("Cpus_allowed_list:"):
+                    sets.add(cpu_set(line.split(":", 1)[1]))
+        except FileNotFoundError:
             pass
+    return sets
 
 
 def mysqld_pids():
@@ -1164,16 +1193,17 @@ def mysqld_pids():
 
 def busy_pinning(api_pid):
     """Primary on CPU 0, replica on CPU 1, API and Locust on the rest: the primary behaves like a separate,
-    small and busy machine. Returns the plan, or None when there are fewer than 4 CPUs."""
+    small and busy machine. Returns the plan with what was verified, or None with fewer than 4 CPUs."""
     cpus = sorted(os.sched_getaffinity(0))
     if len(cpus) < 4:
         return None
     servers = mysqld_pids()
     plan = {"primary": {cpus[0]}, "replica": {cpus[1]}, "api": set(cpus[2:])}
-    pin(servers["primary"], plan["primary"])
-    pin(servers["replica"], plan["replica"])
-    pin(api_pid, plan["api"])
-    return {name: sorted(value) for name, value in plan.items()}
+    verified = {"primary": pin(servers["primary"], plan["primary"]),
+                "replica": pin(servers["replica"], plan["replica"]),
+                "api": pin(api_pid, plan["api"])}
+    print(f"CPU pinning {({name: sorted(value) for name, value in plan.items()})}: verified {verified}", flush=True)
+    return {**{name: sorted(value) for name, value in plan.items()}, "verified": verified}
 
 
 def unpin(api_pid):
@@ -1236,7 +1266,8 @@ def run_read_replica(run_dir, metadata, admin_email, admin_password, api, relaun
             def during(locust):
                 if phase_metadata["pinning"]:
                     time.sleep(1)
-                    pin(locust.pid, set(phase_metadata["pinning"]["api"]))
+                    phase_metadata["pinning"]["verified"]["locust"] = pin(
+                        locust.pid, set(phase_metadata["pinning"]["api"]))
         reset_statement_counts()
         try:
             phase_metadata["exit_code"] = run_locust(run_dir, phase, users, seconds, locustfile, fixtures,

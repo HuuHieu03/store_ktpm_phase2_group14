@@ -3,6 +3,9 @@ package vn.edu.sales.infrastructure.persistence.product;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import vn.edu.sales.application.port.out.ProductCatalog;
@@ -17,8 +20,10 @@ import java.util.function.Function;
 
 /**
  * Public catalog reads served from the read replica when it is fresh enough, from the primary otherwise
- * (spec L9). A read that fails on the chosen server (connection refused, timeout) is retried once on the
- * other one, so losing either server does not fail catalog reads.
+ * (spec L9). A read that cannot reach the chosen server (down, refusing connections, connection lost) is
+ * retried once on the other one, so losing either server does not fail catalog reads. A read that is merely
+ * slow (query timeout) is not retried: when both servers are overloaded, running it a second time only adds
+ * load (first Kaggle run: 17% of searches failed that way while the primary-only setup just got slower).
  *
  * <p>The SQL matches {@code SpringDataProductRepository.searchByStatus} and {@code findById};
  * {@code ProductCatalogSqlTest} checks that both return the same results.
@@ -68,11 +73,19 @@ public class ReplicaRoutingProductCatalog implements ProductCatalog {
         return new ProductPage(items, page, size, totalElements, totalPages);
     }
 
+    /** The server could not be used at all, as opposed to a query that ran but failed or took too long. */
+    static boolean isConnectionFailure(DataAccessException failure) {
+        return failure instanceof DataAccessResourceFailureException
+                || failure instanceof TransientDataAccessResourceException
+                || failure instanceof RecoverableDataAccessException;
+    }
+
     private <T> T read(Function<JdbcTemplate, T> work) {
         boolean replicaFirst = preferReplica.getAsBoolean();
         try {
             return work.apply(replicaFirst ? replica : primary);
         } catch (DataAccessException firstFailure) {
+            if (!isConnectionFailure(firstFailure)) throw firstFailure;
             log.warn("Catalog read failed on the {}, retrying on the {}: {}", replicaFirst ? "replica" : "primary",
                     replicaFirst ? "primary" : "replica", firstFailure.toString());
             try {

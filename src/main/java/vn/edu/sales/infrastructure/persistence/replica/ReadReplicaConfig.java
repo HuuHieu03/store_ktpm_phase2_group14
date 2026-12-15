@@ -45,7 +45,7 @@ public class ReadReplicaConfig {
             @Value("${app.read-replica.max-lag:500ms}") Duration maxLag,
             @Value("${app.read-replica.fence-delay:750ms}") Duration fenceDelay,
             @Value("${app.read-replica.connect-timeout:250ms}") Duration connectTimeout,
-            @Value("${app.read-replica.query-timeout:1s}") Duration queryTimeout,
+            @Value("${app.read-replica.query-timeout:10s}") Duration queryTimeout,
             @Value("${app.read-replica.pool-size:10}") int poolSize) {
         validate(replicaUrl, maxLag, fenceDelay);
         return new ReadReplicaConnections(primaryUrl, replicaUrl, username, password, connectTimeout, queryTimeout,

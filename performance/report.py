@@ -249,8 +249,14 @@ def read_replica_sections(metadata, results, run_dir):
         for phase, config in busy:
             counts, cpu = config.get("statements", {}), config.get("cpu_mean_percent", {})
             pinning = config.get("pinning")
-            lines.append(f"| {phase} | {onoff(config)} | "
-                         f"{'primary ' + str(pinning['primary']) + ', replica ' + str(pinning['replica']) if pinning else 'không (< 4 CPU)'} | "
+            if pinning:
+                verified = pinning.get("verified")
+                pinned = (f"primary {pinning['primary']}, replica {pinning['replica']}"
+                          + ("" if verified is None else " (đã xác nhận)" if all(verified.values())
+                             else " (KHÔNG ghim được: " + ", ".join(k for k, v in verified.items() if not v) + ")"))
+            else:
+                pinned = "không (< 4 CPU)"
+            lines.append(f"| {phase} | {onoff(config)} | {pinned} | "
                          f"{named_p95(run_dir, phase, 'POST /api/orders')} | "
                          f"{named_p95(run_dir, phase, 'GET /api/products/search (busy)')} | "
                          f"{counts.get('primary', {}).get('catalog_selects', '')} | "

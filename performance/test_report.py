@@ -169,7 +169,8 @@ class ReportTest(unittest.TestCase):
                                  "statements": counts(2, 118), "cpu_mean_percent": cpu},
                 "degraded_on_30": {"users": 30, "duration_seconds": 90, "read_replica": True, "outage": outage},
                 "busy_on_30": {"users": 30, "duration_seconds": 90, "read_replica": True,
-                               "pinning": {"primary": [0], "replica": [1], "api": [2, 3]},
+                               "pinning": {"primary": [0], "replica": [1], "api": [2, 3],
+                                           "verified": {"primary": True, "replica": True, "api": True}},
                                "statements": counts(0, 5000), "cpu_mean_percent": cpu},
             }
             for phase in phases:
@@ -191,7 +192,7 @@ class ReportTest(unittest.TestCase):
             self.assertIn("| mixed_off_100 | tắt | 120 | 0 | 0.0 | 50 | 6.0 | 5.0 | 60.0 | 90.0 |", report)
             self.assertIn("| mixed_on_100 | bật | 2 | 118 | 98.3 | 50 | 6.0 | 5.0 | 60.0 | 90.0 |", report)
             self.assertIn("| degraded_on_30 | bật | 30 | 30.2 | 400 | 99.5 | 90 | 0.0 | 100.0 |", report)
-            self.assertIn("| busy_on_30 | bật | primary [0], replica [1] | 85.0 | None | 0 | 5000 | 6.0 | 5.0 |",
+            self.assertIn("| busy_on_30 | bật | primary [0], replica [1] (đã xác nhận) | 85.0 | None | 0 | 5000 | 6.0 | 5.0 |",
                           report)
             self.assertIn("`degraded_*_events.tsv`", report)
 
