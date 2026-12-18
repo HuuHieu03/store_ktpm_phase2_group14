@@ -64,6 +64,10 @@ export function ShopHeader({ admin, busy, user, count, catalog, page, navigate, 
       {!admin && <>
         <button className={'tool ' + (page === 'saved' ? 'selected' : '')} aria-label="Yêu thích" title="Yêu thích"
           disabled={busy} onClick={() => navigate('saved')}><Heart/>{!!savedCount && <b>{savedCount}</b>}</button>
+        <button className={'tool ' + (page === 'cart' ? 'selected' : '')} disabled={busy}
+          aria-label={'Giỏ hàng, ' + count + ' sản phẩm'} title="Giỏ hàng" onClick={() => visit('cart')}>
+          <ShoppingCart/><b>{count}</b>
+        </button>
       </>}
       <button className="primary" disabled={busy} onClick={() => open(user ? 'account' : 'login')}>
         <UserRound/><span>{user ? (admin ? 'Quản trị' : user.fullName.split(' ').at(-1)) : 'Đăng nhập'}</span>

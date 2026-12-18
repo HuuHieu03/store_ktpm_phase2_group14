@@ -10,7 +10,7 @@ import { defaults, loadCatalog } from './catalog'
 import { createApi } from './api'
 import { fields } from './domain'
 import { Modal, useData, Loading } from './ui'
-import { ProductDetail } from './Store'
+import { ProductDetail, Cart } from './Store'
 import { Store } from './Catalog.jsx'
 
 function App() {
@@ -64,6 +64,9 @@ function App() {
     if (page !== 'home') navigate('home')
     else { close(); window.scrollTo(0, 0) }
   }
+  const cart = useData(api, user && !admin && '/cart', revision)
+  const count = cart.data?.reduce((n, line) => n + line.quantity, 0) ?? 0
+
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => notify(''), 3800)
@@ -100,24 +103,37 @@ function App() {
       }
     })
   }
-  const ctx = { browse, page, filters, setFilters, catalog, favorites, toggleFavorite, api, admin, user, busy, run, open, close, notify, revision, refresh, navigate }
+  function add(item, quantity = 1) {
+    if (!user) return open('login', { product: { ...item, quantity } })
+    run(async () => {
+      const lines = await api('/cart')
+      const existing = lines.find(line => line.productId === item.id)?.quantity ?? 0
+      await api('/cart/items/' + item.id, { method: 'PUT', body: { quantity: existing + quantity } })
+      close()
+      refresh()
+      notify('Đã thêm vào giỏ hàng')
+    })
+  }
+  const ctx = { browse, page, filters, setFilters, catalog, favorites, toggleFavorite, api, admin, user, cart, busy, run, open, close, notify, revision, refresh, navigate, add }
   const Panel = { login: Auth, register: Auth, account: Account, detail: ProductDetail,
     }[modal?.type]
   const errorBox = error && <p className="error" role="alert">{error}</p>
 
   return <>
-    <ShopHeader {...ctx}/>
+    <ShopHeader {...ctx} count={count}/>
     <main className="wrap">
       {!modal && errorBox}
       {token && !user ? <><Loading result={profile}/>{profile.error &&
         <button onClick={() => clearSession('Đã xóa phiên trên tab này')}>Quay về cửa hàng</button>}</>
 
+        : page === 'cart' ? <Cart {...ctx}/>
         : admin ? <button onClick={() => open('account')}>Tài khoản quản trị</button> : <Store {...ctx}/>}
     </main>
     {!admin && <ShopFooter {...ctx}/>}
     {Panel && (!token || user) && <Panel key={modal.type} {...ctx} item={modal.item} type={modal.type}
       errorBox={errorBox} authenticate={authenticate} logout={logout} clearSession={clearSession}/>}
     {toast && !modal && <div className="toast" role="status"><CircleCheck/>{toast}
+      {toast === 'Đã thêm vào giỏ hàng' && <button className="toast-link" onClick={() => { notify(''); navigate('cart') }}>Xem giỏ</button>}
       <button className="icon" aria-label="Ẩn thông báo" onClick={() => notify('')}><X/></button>
     </div>}
   </>

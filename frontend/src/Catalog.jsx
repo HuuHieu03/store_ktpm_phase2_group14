@@ -147,6 +147,8 @@ export function Store({ catalog, page, filters, setFilters, browse, open, busy, 
               <div><strong>{money(p.price)}</strong>
                 <span className={p.stockQuantity ? 'stock' : 'sold'}>{p.stockQuantity ? <><Check/>Còn hàng</> : 'Hết hàng'}</span>
               </div>
+              <button className="accent" disabled={busy || !p.stockQuantity} onClick={() => add(p)}
+                aria-label={'Thêm ' + p.name + ' vào giỏ'} title="Thêm vào giỏ"><ShoppingCart/></button>
             </div>
           </div>
         </article>)}
