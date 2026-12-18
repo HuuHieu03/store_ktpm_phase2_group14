@@ -1,0 +1,440 @@
+{
+  "started_at_utc": "2026-12-15T18:42:05.638718+00:00",
+  "environment": "Kaggle CPU Notebook",
+  "scenario": "read_replica",
+  "git_commit": "23a3b2021be71b93a5c6b24a37cb58ccd28e87e7",
+  "cpu_count": 4,
+  "memory_gb": 31.35,
+  "java_version": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "mysql_version": "8.0.46-0ubuntu0.24.04.6",
+  "locust_version": "locust 2.32.1 from /usr/local/lib/python3.13/dist-packages/locust (Python 3.13.18)",
+  "phases": {
+    "mixed_off_100": {
+      "users": 100,
+      "duration_seconds": 90,
+      "read_replica": false,
+      "exit_code": 0,
+      "statements": {
+        "primary": {
+          "catalog_selects": 24,
+          "other_product_selects": 376,
+          "top_product_digests": [
+            [
+              188,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              188,
+              "SELECT `stock_quantity` FROM `products` WHERE `id` = ?"
+            ],
+            [
+              9,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              9,
+              "SELECT COUNT ( `pje1_0` . `id` ) FROM `products` `pje1_0` WHERE `pje1_0` . `status` = ? AND ( ? = ? OR `lower` ( `pje1_0` . `name` ) LIKE `lower` ( `concat` (...) ) ESCAPE ? OR `lower` ( `pje1_0` . `s"
+            ],
+            [
+              6,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ]
+          ]
+        },
+        "replica": {
+          "catalog_selects": 0,
+          "other_product_selects": 0,
+          "top_product_digests": []
+        },
+        "replica_catalog_share": 0.0
+      },
+      "cpu_mean_percent": {
+        "system": 26.8,
+        "api": 79.8,
+        "locust": 11.5,
+        "mysqld": 4.1,
+        "mysqld_2": 3.0
+      },
+      "replication": {
+        "catchup_ms": 8,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "mixed_on_100": {
+      "users": 100,
+      "duration_seconds": 90,
+      "read_replica": true,
+      "exit_code": 0,
+      "statements": {
+        "primary": {
+          "catalog_selects": 0,
+          "other_product_selects": 418,
+          "top_product_digests": [
+            [
+              209,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              209,
+              "SELECT `stock_quantity` FROM `products` WHERE `id` = ?"
+            ]
+          ]
+        },
+        "replica": {
+          "catalog_selects": 24,
+          "other_product_selects": 0,
+          "top_product_digests": [
+            [
+              9,
+              "SELECT `id` , `sku` , NAME , DESCRIPTION , `price` , `stock_quantity` , STATUS , `version` FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ("
+            ],
+            [
+              9,
+              "SELECT COUNT ( * ) FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ( `sku` ) LIKE `LOWER` ( `CONCAT` (...) ) )"
+            ],
+            [
+              6,
+              "SELECT `id` , `sku` , NAME , DESCRIPTION , `price` , `stock_quantity` , STATUS , `version` FROM `products` WHERE `id` = ?"
+            ]
+          ]
+        },
+        "replica_catalog_share": 1.0
+      },
+      "cpu_mean_percent": {
+        "system": 30.4,
+        "api": 92.6,
+        "locust": 11.9,
+        "mysqld": 4.7,
+        "mysqld_2": 3.2
+      },
+      "replication": {
+        "catchup_ms": 8,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "degraded_on_30": {
+      "users": 30,
+      "duration_seconds": 90,
+      "read_replica": true,
+      "exit_code": 1,
+      "statements": {
+        "primary": {
+          "catalog_selects": 6,
+          "other_product_selects": 643,
+          "top_product_digests": [
+            [
+              322,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              321,
+              "SELECT `stock_quantity` FROM `products` WHERE `id` = ?"
+            ],
+            [
+              3,
+              "SELECT `id` , `sku` , NAME , DESCRIPTION , `price` , `stock_quantity` , STATUS , `version` FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ("
+            ],
+            [
+              3,
+              "SELECT COUNT ( * ) FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ( `sku` ) LIKE `LOWER` ( `CONCAT` (...) ) )"
+            ]
+          ]
+        },
+        "replica": {
+          "catalog_selects": 5112,
+          "other_product_selects": 0,
+          "top_product_digests": [
+            [
+              2555,
+              "SELECT COUNT ( * ) FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ( `sku` ) LIKE `LOWER` ( `CONCAT` (...) ) )"
+            ],
+            [
+              2551,
+              "SELECT `id` , `sku` , NAME , DESCRIPTION , `price` , `stock_quantity` , STATUS , `version` FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ("
+            ],
+            [
+              6,
+              "SELECT `id` , `sku` , NAME , DESCRIPTION , `price` , `stock_quantity` , STATUS , `version` FROM `products` WHERE `id` = ?"
+            ]
+          ]
+        },
+        "replica_catalog_share": 0.9988
+      },
+      "cpu_mean_percent": {
+        "system": 18.2,
+        "api": 33.6,
+        "locust": 12.9,
+        "mysqld": 8.1,
+        "mysqld_2": 8.2
+      },
+      "outage": {
+        "kill_at_seconds": 30,
+        "seconds_down": 34.0,
+        "outage": {
+          "catalog": {
+            "requests": 573,
+            "ok": 573,
+            "success_percent": 100.0
+          },
+          "order": {
+            "requests": 63,
+            "ok": 0,
+            "success_percent": 0.0
+          }
+        },
+        "outside": {
+          "catalog": {
+            "requests": 3300,
+            "ok": 3300,
+            "success_percent": 100.0
+          },
+          "order": {
+            "requests": 540,
+            "ok": 531,
+            "success_percent": 98.3
+          }
+        }
+      },
+      "replication": {
+        "catchup_ms": 9,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "degraded_off_30": {
+      "users": 30,
+      "duration_seconds": 90,
+      "read_replica": false,
+      "exit_code": 1,
+      "statements": {
+        "primary": {
+          "catalog_selects": 1102,
+          "other_product_selects": 600,
+          "top_product_digests": [
+            [
+              1100,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              300,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              300,
+              "SELECT `stock_quantity` FROM `products` WHERE `id` = ?"
+            ],
+            [
+              2,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ]
+          ]
+        },
+        "replica": {
+          "catalog_selects": 0,
+          "other_product_selects": 0,
+          "top_product_digests": []
+        },
+        "replica_catalog_share": 0.0
+      },
+      "cpu_mean_percent": {
+        "system": 22.4,
+        "api": 53.0,
+        "locust": 11.8,
+        "mysqld_2": 4.6,
+        "mysqld": 6.1
+      },
+      "outage": {
+        "kill_at_seconds": 30,
+        "seconds_down": 34.0,
+        "outage": {
+          "catalog": {
+            "requests": 93,
+            "ok": 16,
+            "success_percent": 17.2
+          },
+          "order": {
+            "requests": 18,
+            "ok": 0,
+            "success_percent": 0.0
+          }
+        },
+        "outside": {
+          "catalog": {
+            "requests": 3234,
+            "ok": 3234,
+            "success_percent": 100.0
+          },
+          "order": {
+            "requests": 562,
+            "ok": 562,
+            "success_percent": 100.0
+          }
+        }
+      },
+      "replication": {
+        "catchup_ms": 8,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "busy_off_30": {
+      "users": 30,
+      "duration_seconds": 90,
+      "read_replica": false,
+      "pinning": {
+        "primary": [
+          0
+        ],
+        "replica": [
+          1
+        ],
+        "api": [
+          2,
+          3
+        ]
+      },
+      "exit_code": 0,
+      "statements": {
+        "primary": {
+          "catalog_selects": 2026,
+          "other_product_selects": 1959,
+          "top_product_digests": [
+            [
+              1837,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              980,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              979,
+              "SELECT `stock_quantity` FROM `products` WHERE `id` = ?"
+            ],
+            [
+              189,
+              "SELECT COUNT ( `pje1_0` . `id` ) FROM `products` `pje1_0` WHERE `pje1_0` . `status` = ? AND ( ? = ? OR `lower` ( `pje1_0` . `name` ) LIKE `lower` ( `concat` (...) ) ESCAPE ? OR `lower` ( `pje1_0` . `s"
+            ]
+          ]
+        },
+        "replica": {
+          "catalog_selects": 0,
+          "other_product_selects": 0,
+          "top_product_digests": []
+        },
+        "replica_catalog_share": 0.0
+      },
+      "cpu_mean_percent": {
+        "system": 97.7,
+        "api": 35.8,
+        "locust": 11.2,
+        "mysqld_2": 6.4,
+        "mysqld": 324.1
+      },
+      "replication": {
+        "catchup_ms": 9,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "busy_on_30": {
+      "users": 30,
+      "duration_seconds": 90,
+      "read_replica": true,
+      "pinning": {
+        "primary": [
+          0
+        ],
+        "replica": [
+          1
+        ],
+        "api": [
+          2,
+          3
+        ]
+      },
+      "exit_code": 1,
+      "statements": {
+        "primary": {
+          "catalog_selects": 799,
+          "other_product_selects": 2674,
+          "top_product_digests": [
+            [
+              1337,
+              "SELECT `pje1_0` . `id` , `pje1_0` . `created_at` , `pje1_0` . `description` , `pje1_0` . `name` , `pje1_0` . `price` , `pje1_0` . `sku` , `pje1_0` . `status` , `pje1_0` . `stock_quantity` , `pje1_0` ."
+            ],
+            [
+              1337,
+              "SELECT `stock_quantity` FROM `products` WHERE `id` = ?"
+            ],
+            [
+              489,
+              "SELECT `id` , `sku` , NAME , DESCRIPTION , `price` , `stock_quantity` , STATUS , `version` FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ("
+            ],
+            [
+              310,
+              "SELECT COUNT ( * ) FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ( `sku` ) LIKE `LOWER` ( `CONCAT` (...) ) )"
+            ]
+          ]
+        },
+        "replica": {
+          "catalog_selects": 1027,
+          "other_product_selects": 0,
+          "top_product_digests": [
+            [
+              618,
+              "SELECT `id` , `sku` , NAME , DESCRIPTION , `price` , `stock_quantity` , STATUS , `version` FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ("
+            ],
+            [
+              409,
+              "SELECT COUNT ( * ) FROM `products` WHERE STATUS = ? AND ( ? = ? OR `LOWER` ( NAME ) LIKE `LOWER` ( `CONCAT` (...) ) OR `LOWER` ( `sku` ) LIKE `LOWER` ( `CONCAT` (...) ) )"
+            ]
+          ]
+        },
+        "replica_catalog_share": 0.5624
+      },
+      "cpu_mean_percent": {
+        "system": 98.0,
+        "api": 71.5,
+        "locust": 9.3,
+        "mysqld_2": 164.0,
+        "mysqld": 132.6
+      },
+      "replication": {
+        "catchup_ms": 9,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    }
+  },
+  "read_replica_smoke": false,
+  "api_restarts": [
+    {
+      "read_replica": true,
+      "log": "api_read_replica_on_1.log",
+      "seconds": 14.3
+    },
+    {
+      "read_replica": false,
+      "log": "api_read_replica_off_2.log",
+      "seconds": 16.3
+    },
+    {
+      "read_replica": true,
+      "log": "api_read_replica_on_3.log",
+      "seconds": 16.3
+    }
+  ],
+  "busy_seed": {
+    "products": 50000,
+    "seconds": 5.0
+  }
+}

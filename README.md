@@ -158,6 +158,20 @@ ADMIN dùng tài khoản bootstrap, không dùng ADMIN seed H2. Bootstrap chỉ 
 khi `users` còn trống, nên đặt trước khi đăng ký CUSTOMER. Đổi `.env` không đổi mật khẩu
 đã lưu trong database.
 
+**MySQL primary–replica (L9).** Thêm replica chỉ đọc, backup định kỳ lấy từ replica, và cho replica phục vụ
+đọc danh mục sản phẩm (danh sách, tìm kiếm, chi tiết):
+
+```powershell
+docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
+python scripts/verify_replication.py     # chép dữ liệu, chặn ghi trên replica, backup + khôi phục
+python scripts/verify_read_replica.py    # đọc danh mục từ replica (cần AUTH_RATE_LIMIT_ENABLED=false trong .env)
+```
+
+Chỉ đọc danh mục được đi replica, và chỉ khi replica chậm không quá 500 ms; sau khi admin sửa sản phẩm, khách
+thấy dữ liệu mới chậm nhất khoảng 750 ms. Giỏ, đơn, tồn kho lúc đặt hàng, tài khoản và màn admin luôn đọc DB chính.
+Replica chết thì đọc DB chính; DB chính chết thì vẫn xem được sản phẩm từ replica. Tắt bằng
+`READ_REPLICA_ENABLED=false`. Chi tiết và quy trình failover ở đầu `compose.replication.yaml`.
+
 Workbench: Standard TCP/IP, host `127.0.0.1`, port `3309`, username/password theo
 `MYSQL_USER`/`MYSQL_PASSWORD`, schema `single_store_team`. Không phải MySQL Windows
 cổng `3306`; mật khẩu database cũng không phải mật khẩu đăng nhập API.

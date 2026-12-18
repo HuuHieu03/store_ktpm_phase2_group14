@@ -65,6 +65,7 @@ class RedisProductCacheTest {
 
         verify(redis).delete("product:detail:5");
         verify(values).increment("product:pages:gen");
+        verify(values).increment("product:catalog-detail:gen:5");
     }
 
     @Test
