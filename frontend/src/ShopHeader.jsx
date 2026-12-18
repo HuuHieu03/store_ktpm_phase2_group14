@@ -65,6 +65,9 @@ export function ShopHeader({ admin, busy, user, count, catalog, page, navigate, 
         <button className={'tool ' + (page === 'saved' ? 'selected' : '')} aria-label="Yêu thích" title="Yêu thích"
           disabled={busy} onClick={() => navigate('saved')}><Heart/>{!!savedCount && <b>{savedCount}</b>}</button>
       </>}
+      <button className="primary" disabled={busy} onClick={() => open(user ? 'account' : 'login')}>
+        <UserRound/><span>{user ? (admin ? 'Quản trị' : user.fullName.split(' ').at(-1)) : 'Đăng nhập'}</span>
+      </button>
     </div>
   </div></header>
 }
