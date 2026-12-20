@@ -10,7 +10,7 @@ import { defaults, loadCatalog } from './catalog'
 import { createApi } from './api'
 import { fields } from './domain'
 import { Modal, useData, Loading } from './ui'
-import { ProductDetail, Cart } from './Store'
+import { ProductDetail, Cart, Checkout } from './Store'
 import { Store } from './Catalog.jsx'
 import { Orders, OrderDetail } from './Orders'
 
@@ -117,7 +117,7 @@ function App() {
   }
   const ctx = { browse, page, filters, setFilters, catalog, favorites, toggleFavorite, api, admin, user, cart, busy, run, open, close, notify, revision, refresh, navigate, add }
   const Panel = { login: Auth, register: Auth, account: Account, detail: ProductDetail,
-    order: OrderDetail }[modal?.type]
+    checkout: Checkout, order: OrderDetail }[modal?.type]
   const errorBox = error && <p className="error" role="alert">{error}</p>
 
   return <>
