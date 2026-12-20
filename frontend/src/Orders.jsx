@@ -11,7 +11,7 @@ export function Orders({ api, admin, open, revision }) {
   const result = useData(api, orderPath(admin, code, status, page), revision)
   const orders = result.data
   return <>
-    <h1>{'Đơn hàng của tôi'}</h1>
+    <h1>{admin ? 'Quản lý đơn hàng' : 'Đơn hàng của tôi'}</h1>
     <div className="toolbar">
       <select aria-label="Lọc trạng thái" value={status}
         onChange={event => { setStatus(event.target.value); setPage(0) }}>
@@ -36,16 +36,22 @@ export function Orders({ api, admin, open, revision }) {
 }
 
 const labels = { CONFIRMED: 'Xác nhận đơn', SHIPPING: 'Bắt đầu giao', COMPLETED: 'Hoàn tất đơn', CANCELLED: 'Hủy đơn' }
+const actors = { ADMIN: 'Quản trị viên', CUSTOMER: 'Khách hàng', SYSTEM: 'Hệ thống' }
 
 export function OrderDetail({ api, item, admin, run, errorBox, revision, refresh, notify, ...ctx }) {
-  const path = '/orders/' + item.id
+  const [reason, setReason] = useState('')
+  const path = (admin ? '/admin/orders/' : '/orders/') + item.id
   const result = useData(api, path, revision)
+  const history = useData(api, admin && path + '/history', revision)
   const order = result.data
   function update(status) {
     if (status === 'CANCELLED' && !window.confirm('Xác nhận hủy đơn ' + order.orderCode + '?')) return
     run(async () => {
       try {
-        await api(path + '/cancel', { method: 'PATCH' })
+        await api(path + (admin ? '/status' : '/cancel'), {
+          method: 'PATCH',
+          body: admin ? { status, expectedStatus: order.status, reason: reason.trim() || null } : undefined,
+        })
         ctx.close()
         notify('Đã cập nhật đơn · ' + statuses[status])
       } finally { refresh() }
@@ -68,6 +74,15 @@ export function OrderDetail({ api, item, admin, run, errorBox, revision, refresh
         <span>{line.quantity} × {line.productName}</span><strong>{money(line.lineTotal)}</strong>
       </div>)}
       <div className="row spread history"><strong>Tổng cộng</strong><strong>{money(order.totalAmount)}</strong></div>
+      {admin && <details><summary>Lịch sử trạng thái</summary>
+        {!history.data ? <Loading result={history}/> : history.data.map((entry, i) =>
+          <div key={i} className="history">
+            <strong>{statuses[entry.toStatus]} · {actors[entry.actorType] ?? entry.actorType}</strong>
+            <p>{dateTime(entry.changedAt)}{entry.reason && ' · ' + entry.reason}</p>
+          </div>)}
+      </details>}
+      {admin && !!actions.length && <label>Ghi chú cập nhật<input maxLength="255" value={reason}
+        onChange={event => setReason(event.target.value)}/></label>}
       <div className="row wrap-row">{actions.map(status => <button key={status}
         className={status === 'CANCELLED' ? 'danger' : 'primary'} disabled={ctx.busy}
         onClick={() => update(status)}>{labels[status]}</button>)}</div>
