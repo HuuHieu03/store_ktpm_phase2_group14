@@ -62,6 +62,8 @@ export function ShopHeader({ admin, busy, user, count, catalog, page, navigate, 
       search={query => browse({ query })} open={open}/>}
     <div className="row actions">
       {!admin && <>
+        <button className={'tool orders-link ' + (page === 'orders' ? 'selected' : '')} disabled={busy}
+          aria-label="Đơn hàng" onClick={() => visit('orders')}><Package/><span>Đơn hàng</span></button>
         <button className={'tool ' + (page === 'saved' ? 'selected' : '')} aria-label="Yêu thích" title="Yêu thích"
           disabled={busy} onClick={() => navigate('saved')}><Heart/>{!!savedCount && <b>{savedCount}</b>}</button>
         <button className={'tool ' + (page === 'cart' ? 'selected' : '')} disabled={busy}
@@ -82,6 +84,7 @@ export function ShopFooter({ browse, navigate, open, user }) {
     <nav>
       <button onClick={() => browse()}>Cửa hàng</button>
       <button onClick={() => navigate('saved')}>Yêu thích</button>
+      <button onClick={() => user ? navigate('orders') : open('login', { page: 'orders' })}>Đơn hàng</button>
     </nav>
     <small>© {new Date().getFullYear()} Góc Máy</small>
   </div></footer>

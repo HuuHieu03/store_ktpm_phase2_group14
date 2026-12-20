@@ -12,6 +12,7 @@ import { fields } from './domain'
 import { Modal, useData, Loading } from './ui'
 import { ProductDetail, Cart } from './Store'
 import { Store } from './Catalog.jsx'
+import { Orders, OrderDetail } from './Orders'
 
 function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem('store-token'))
@@ -116,7 +117,7 @@ function App() {
   }
   const ctx = { browse, page, filters, setFilters, catalog, favorites, toggleFavorite, api, admin, user, cart, busy, run, open, close, notify, revision, refresh, navigate, add }
   const Panel = { login: Auth, register: Auth, account: Account, detail: ProductDetail,
-    }[modal?.type]
+    order: OrderDetail }[modal?.type]
   const errorBox = error && <p className="error" role="alert">{error}</p>
 
   return <>
@@ -125,7 +126,7 @@ function App() {
       {!modal && errorBox}
       {token && !user ? <><Loading result={profile}/>{profile.error &&
         <button onClick={() => clearSession('Đã xóa phiên trên tab này')}>Quay về cửa hàng</button>}</>
-
+        : page === 'orders' ? <Orders {...ctx}/>
         : page === 'cart' ? <Cart {...ctx}/>
         : admin ? <button onClick={() => open('account')}>Tài khoản quản trị</button> : <Store {...ctx}/>}
     </main>
