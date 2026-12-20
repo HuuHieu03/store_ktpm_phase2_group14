@@ -58,6 +58,7 @@ export function ShopHeader({ admin, busy, user, count, catalog, page, navigate, 
   return <header><div className="wrap topbar">
     <Brand home={() => !busy && (admin ? navigate('home') : browse())}/>
     {admin ? <nav>
+      <button disabled={busy} className={page === 'home' ? 'active' : ''} onClick={() => navigate('home')}><Boxes/>Sản phẩm & kho</button>
     </nav> : <QuickSearch products={catalog.data ?? []} query={page === 'home' ? filters.query : ''}
       search={query => browse({ query })} open={open}/>}
     <div className="row actions">
