@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { PackageOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { productPath } from './api'
 import { dateTime, fields, money } from './domain'
 import { Loading, Modal, Pager, SearchBox, useData } from './ui'
@@ -32,6 +32,7 @@ export function Products({ api, revision, busy, run, open, refresh, notify }) {
           <div className="grow"><strong>{p.name}</strong><p>{p.sku} · {money(p.price)}</p></div>
           <span className={p.stockQuantity ? 'stock' : 'sold'}>{p.stockQuantity ? 'Tồn kho ' + p.stockQuantity : 'Hết hàng'}</span>
           <div className="row">
+            <button disabled={busy} onClick={() => open('inventory', p)}><PackageOpen/> Kho</button>
             <button disabled={busy} onClick={() => open('edit', p)}><Pencil/> Sửa</button>
             <button className="icon danger" disabled={busy} aria-label={'Ngừng bán ' + p.name}
               onClick={() => remove(p)}><Trash2/></button>
@@ -74,5 +75,40 @@ export function ProductForm({ item, api, errorBox, refresh, notify, run, ...ctx 
       {errorBox}
       <button className="primary" disabled={ctx.busy}>Lưu sản phẩm</button>
     </form>
+  </Modal>
+}
+
+const movements = { OPENING_BALANCE: 'Tồn đầu kỳ', SALE: 'Bán hàng', ADJUSTMENT_IN: 'Nhập kho',
+  ADJUSTMENT_OUT: 'Xuất kho', SALE_REVERSAL: 'Hoàn kho' }
+
+export function Inventory({ item, api, revision, errorBox, run, refresh, notify, ...ctx }) {
+  const path = '/admin/products/' + item.id + '/inventory'
+  const result = useData(api, path, revision)
+  function adjust(event) {
+    const body = fields(event)
+    body.quantityChange = Number(body.quantityChange)
+    run(async () => {
+      if (!body.quantityChange) throw new Error('Hãy nhập số lượng khác 0.')
+      const movement = await api(path + '/adjustments', { method: 'POST', body })
+      ctx.close()
+      refresh()
+      notify('Đã điều chỉnh. Tồn kho mới là ' + movement.stockAfter)
+    })
+  }
+  return <Modal {...ctx} title="Điều chỉnh kho">
+    <div><strong>{item.name}</strong><p>{item.sku} · Tồn kho {item.stockQuantity}</p></div>
+    <form onSubmit={adjust}>
+      <label>Thay đổi số lượng<input required type="number" name="quantityChange" min={-item.stockQuantity}
+        max={2147483647 - item.stockQuantity} placeholder="Nhập 5 để thêm, -5 để giảm"/></label>
+      <label>Ghi chú<input name="note" maxLength="500"/></label>
+      {errorBox}
+      <button className="primary" disabled={ctx.busy}>Cập nhật kho</button>
+    </form>
+    <h3>Lịch sử kho</h3>
+    {!result.data ? <Loading result={result}/> : !result.data.length ? <p>Chưa có biến động.</p> :
+      result.data.map(m => <div key={m.id} className="history">
+        <strong>{movements[m.type] ?? m.type} · {m.stockBefore} → {m.stockAfter}</strong>
+        <p>{dateTime(m.createdAt)}{m.note && ' · ' + m.note}</p>
+      </div>)}
   </Modal>
 }
