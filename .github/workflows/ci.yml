@@ -93,6 +93,8 @@ jobs:
           PY
       - name: Verify competing checkout on real MySQL
         run: python3 scripts/verify_mysql.py --base-url "http://127.0.0.1:$API_HOST_PORT" --exercise-cart-concurrently
+      - name: Verify concurrent cart PUT on real MySQL (L4)
+        run: python3 scripts/verify_mysql.py --base-url "http://127.0.0.1:$API_HOST_PORT" --exercise-cart-put-concurrently --rounds 50
       - name: Show service logs on failure
         if: failure()
         run: |

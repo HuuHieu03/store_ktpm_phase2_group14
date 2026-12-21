@@ -28,17 +28,17 @@ public class JdbcCartStore implements CartStore {
         return jdbc.query(SELECT + " FOR UPDATE", MAPPER, userId);
     }
 
+    /**
+     * Sets the line's quantity in one atomic statement (spec L4). Counting first and then inserting let two
+     * simultaneous requests both see no line and both insert; the second failed on the primary key (409).
+     * The quantity is bound twice instead of using VALUES(quantity): MySQL 8.0.20+ deprecates VALUES() here,
+     * and H2 does not understand the newer row alias syntax.
+     */
     @Override
     public void put(Long userId, Long productId, int quantity) {
-        Integer existing = jdbc.queryForObject("SELECT COUNT(*) FROM cart_items WHERE user_id=? AND product_id=?",
-                Integer.class, userId, productId);
-        if (existing != null && existing > 0) {
-            jdbc.update("UPDATE cart_items SET quantity=?,updated_at=CURRENT_TIMESTAMP " +
-                    "WHERE user_id=? AND product_id=?", quantity, userId, productId);
-        } else {
-            jdbc.update("INSERT INTO cart_items(user_id,product_id,quantity) VALUES(?,?,?)",
-                    userId, productId, quantity);
-        }
+        jdbc.update("INSERT INTO cart_items(user_id,product_id,quantity) VALUES(?,?,?) " +
+                "ON DUPLICATE KEY UPDATE quantity=?,updated_at=CURRENT_TIMESTAMP",
+                userId, productId, quantity, quantity);
     }
 
     @Override
