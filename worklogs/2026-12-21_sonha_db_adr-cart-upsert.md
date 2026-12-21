@@ -87,3 +87,8 @@ Bước `--exercise-cart-put-concurrently` (50 lượt) được thêm vào job 
   script đòi 200. Đã sửa để chấp nhận 401/403/404 (chỉ lỗi 5xx mới coi là hỏng).
 - **Trước PR này, CI chưa có lượt chạy nào** trên GitHub Actions (0 lượt), dù workflow bật cho push và pull request, nên
   lỗi trên không ai thấy. Lượt chạy đầu tiên của repo là lần push nhánh `fix/l4-cart-upsert`.
+- **Lượt CI đầu tiên đỏ ở job MySQL, không do L4:** CI đặt `BOOTSTRAP_ADMIN_*` cho cả 2 BE; hai BE cùng thấy bảng `users`
+  trống, cùng tạo admin, BE thua tắt vì `Duplicate entry … for key 'users.email'` (tái hiện được ở local). Sửa trong
+  `compose.yaml`: chỉ `api-1` nhận `BOOTSTRAP_ADMIN_*`. Bước in log khi CI lỗi cũng gọi nhầm service `api` (đã đổi thành
+  `api-1`, `api-2` từ PR #9) nên không in được log API; đã sửa. Chạy lại đủ các bước job MySQL ở local: đều qua, DB có
+  đúng 1 admin.

@@ -99,7 +99,7 @@ jobs:
         if: failure()
         run: |
           docker compose --project-name "$COMPOSE_PROJECT_NAME" ps -a
-          docker compose --project-name "$COMPOSE_PROJECT_NAME" logs --no-color --tail=200 api mysql
+          docker compose --project-name "$COMPOSE_PROJECT_NAME" logs --no-color --tail=200 api-1 api-2 nginx redis mysql
       - name: Remove only this job's disposable resources
         if: always()
         shell: bash

@@ -85,8 +85,10 @@ services:
       DB_USERNAME: ${MYSQL_USER:-single_store_team_user}
       DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
-      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      # Only api-1 creates the bootstrap admin. With both set, the two backends saw an empty users table at
+      # the same time, both inserted the admin, and the loser exited on the duplicate email (first CI run).
+      BOOTSTRAP_ADMIN_EMAIL: ""
+      BOOTSTRAP_ADMIN_PASSWORD: ""
       REDIS_ENABLED: "true"
       REDIS_HOST: redis
       REDIS_PORT: 6379
