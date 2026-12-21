@@ -179,7 +179,7 @@ public class OrderService {
         String normalizedCode = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
         if (normalizedCode.length() > 32) throw new IllegalArgumentException("Mã đơn hàng quá dài");
         OrderSearchStore.Result result = orderSearchStore.search(userId, status, normalizedCode, page, size);
-        List<Order> items = result.orderIds().stream().map(id -> orderRepository.findById(id).orElseThrow()).toList();
+        List<Order> items = orderRepository.findAllByIds(result.orderIds());
         int totalPages = (int) ((result.totalElements() + size - 1) / size);
         return new OrderPage(items, page, size, result.totalElements(), totalPages);
     }
