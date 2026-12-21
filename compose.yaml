@@ -14,6 +14,8 @@ x-api-common: &api-common
     REDIS_ENABLED: "true"
     REDIS_HOST: redis
     REDIS_PORT: 6379
+    ORDER_EXPIRY_ENABLED: ${ORDER_EXPIRY_ENABLED:-false}
+    ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-30m}
   depends_on:
     mysql:
       condition: service_healthy
@@ -70,6 +72,8 @@ services:
       REDIS_ENABLED: "true"
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      ORDER_EXPIRY_ENABLED: ${ORDER_EXPIRY_ENABLED:-false}
+      ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-30m}
       INSTANCE_ID: api-1
 
   api-2:
@@ -81,11 +85,15 @@ services:
       DB_USERNAME: ${MYSQL_USER:-single_store_team_user}
       DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
-      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      # Only api-1 creates the bootstrap admin. With both set, the two backends saw an empty users table at
+      # the same time, both inserted the admin, and the loser exited on the duplicate email (first CI run).
+      BOOTSTRAP_ADMIN_EMAIL: ""
+      BOOTSTRAP_ADMIN_PASSWORD: ""
       REDIS_ENABLED: "true"
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      ORDER_EXPIRY_ENABLED: ${ORDER_EXPIRY_ENABLED:-false}
+      ORDER_PENDING_TTL: ${ORDER_PENDING_TTL:-30m}
       INSTANCE_ID: api-2
 
   nginx:

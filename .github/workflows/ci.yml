@@ -93,11 +93,13 @@ jobs:
           PY
       - name: Verify competing checkout on real MySQL
         run: python3 scripts/verify_mysql.py --base-url "http://127.0.0.1:$API_HOST_PORT" --exercise-cart-concurrently
+      - name: Verify concurrent cart PUT on real MySQL (L4)
+        run: python3 scripts/verify_mysql.py --base-url "http://127.0.0.1:$API_HOST_PORT" --exercise-cart-put-concurrently --rounds 50
       - name: Show service logs on failure
         if: failure()
         run: |
           docker compose --project-name "$COMPOSE_PROJECT_NAME" ps -a
-          docker compose --project-name "$COMPOSE_PROJECT_NAME" logs --no-color --tail=200 api mysql
+          docker compose --project-name "$COMPOSE_PROJECT_NAME" logs --no-color --tail=200 api-1 api-2 nginx redis mysql
       - name: Remove only this job's disposable resources
         if: always()
         shell: bash

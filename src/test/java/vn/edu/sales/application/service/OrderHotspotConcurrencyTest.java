@@ -11,6 +11,7 @@ import org.springframework.test.context.support.DependencyInjectionTestExecution
 import vn.edu.sales.application.port.out.ProductRepository;
 import vn.edu.sales.application.port.out.UserRepository;
 import vn.edu.sales.application.services.OrderService;
+import vn.edu.sales.application.services.OrderStatusService;
 import vn.edu.sales.domain.exception.BusinessConflictException;
 import vn.edu.sales.domain.model.Order;
 import vn.edu.sales.domain.model.Product;
@@ -39,9 +40,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 @TestExecutionListeners(DependencyInjectionTestExecutionListener.class)
 class OrderHotspotConcurrencyTest {
-    private enum Outcome { SOLD, OUT_OF_STOCK, CANCELLED, ALREADY_CANCELLED }
+    private enum Outcome { SOLD, OUT_OF_STOCK, CANCELLED }
 
     @Autowired OrderService orders;
+    @Autowired OrderStatusService orderStatus;
     @Autowired UserRepository users;
     @Autowired ProductRepository products;
     @Autowired JdbcTemplate jdbc;
@@ -110,8 +112,8 @@ class OrderHotspotConcurrencyTest {
         emails.subList(ordered, emails.size()).forEach(email -> tasks.add(() -> buy(email, hot.id())));
         List<Outcome> outcomes = race(tasks);
 
-        assertThat(outcomes.stream().filter(Outcome.CANCELLED::equals).count()).isEqualTo(ordered);
-        assertThat(outcomes.stream().filter(Outcome.ALREADY_CANCELLED::equals).count()).isEqualTo(ordered);
+        // Both copies of a cancel succeed (it is idempotent); stock below shows only one of them restored it.
+        assertThat(outcomes.stream().filter(Outcome.CANCELLED::equals).count()).isEqualTo(2 * ordered);
         assertThat(outcomes.stream().filter(Outcome.SOLD::equals).count()).isEqualTo(lateBuyers);
         assertThat(stock(hot.id())).isEqualTo(initial - ordered + ordered - lateBuyers);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE status='CANCELLED'", Integer.class))
@@ -179,12 +181,8 @@ class OrderHotspotConcurrencyTest {
     }
 
     private Outcome cancel(String email, Long orderId) {
-        try {
-            orders.cancelMine(email, orderId);
-            return Outcome.CANCELLED;
-        } catch (BusinessConflictException notPending) {
-            return Outcome.ALREADY_CANCELLED;
-        }
+        orderStatus.cancelMine(email, orderId);
+        return Outcome.CANCELLED;
     }
 
     private void assertSalesRecorded(Long productId, int sold) {

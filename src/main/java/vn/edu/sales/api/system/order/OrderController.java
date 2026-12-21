@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.sales.application.services.OrderService;
+import vn.edu.sales.application.services.OrderStatusService;
 import vn.edu.sales.domain.model.Order;
 import vn.edu.sales.domain.model.OrderItem;
 import vn.edu.sales.domain.model.OrderStatus;
@@ -20,9 +21,11 @@ import java.util.List;
 @RequestMapping("/api/orders")
 public class OrderController {
     private final OrderService orderService;
+    private final OrderStatusService orderStatusService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, OrderStatusService orderStatusService) {
         this.orderService = orderService;
+        this.orderStatusService = orderStatusService;
     }
 
     static final String IDEMPOTENCY_KEY = "Idempotency-Key";
@@ -71,7 +74,7 @@ public class OrderController {
 
     @PatchMapping("/{id}/cancel")
     public OrderResponse cancel(Authentication authentication, @PathVariable Long id) {
-        return OrderResponse.from(orderService.cancelMine(authentication.getName(), id));
+        return OrderResponse.from(orderStatusService.cancelMine(authentication.getName(), id));
     }
 
     public record CreateOrderRequest(

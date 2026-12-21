@@ -48,8 +48,15 @@ app:
     max-concurrent: ${AUTH_BULKHEAD_MAX_CONCURRENT:3}
     acquire-timeout: ${AUTH_BULKHEAD_ACQUIRE_TIMEOUT:2s}
   order:
-    # Whole order transaction (POST /api/orders, POST /api/cart/checkout). Past it: rollback + 503 Retry-After.
+    # Every order write (place, checkout, cancel, status change). Past it: rollback + 503 Retry-After.
     placement-timeout: ${ORDER_PLACEMENT_TIMEOUT:10s}
+    # Auto-cancel orders left PENDING too long and give their stock back. Off unless enabled explicitly:
+    # turning it on cancels every old PENDING order in the database at the next run.
+    expiry:
+      enabled: ${ORDER_EXPIRY_ENABLED:false}
+      pending-ttl: ${ORDER_PENDING_TTL:30m}
+      interval: ${ORDER_EXPIRY_INTERVAL:PT1M}
+      batch-size: ${ORDER_EXPIRY_BATCH_SIZE:50}
   idempotency:
     # How long an Idempotency-Key is remembered; a retry after this creates a new order.
     retention: ${IDEMPOTENCY_RETENTION:24h}
