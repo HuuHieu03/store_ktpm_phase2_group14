@@ -85,5 +85,5 @@ Bước `--exercise-cart-put-concurrently` (50 lượt) được thêm vào job 
 
 - **Bước kiểm sẵn sàng của `scripts/verify_mysql.py` luôn dừng** từ PR #8: profile `mysql` cố ý ẩn OpenAPI (401) nhưng
   script đòi 200. Đã sửa để chấp nhận 401/403/404 (chỉ lỗi 5xx mới coi là hỏng).
-- **CI chưa từng chạy** trên GitHub Actions (0 lượt), dù workflow bật cho push và pull request. Vì vậy lỗi trên không ai
-  thấy. Cần kiểm lại cài đặt Actions của repo.
+- **Trước PR này, CI chưa có lượt chạy nào** trên GitHub Actions (0 lượt), dù workflow bật cho push và pull request, nên
+  lỗi trên không ai thấy. Lượt chạy đầu tiên của repo là lần push nhánh `fix/l4-cart-upsert`.
