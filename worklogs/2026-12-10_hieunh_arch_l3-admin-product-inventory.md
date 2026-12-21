@@ -3,7 +3,7 @@ worklog_id: "WL-20261210-HIEUNH-002"
 title: "L3: Optimistic Lock cho cập nhật sản phẩm, khóa ghi đè tồn kho và phân trang lịch sử kho"
 date: "2026-12-10"
 author:
-  name: "Nguyễn Hữu Hiệu"
+  name: "Nguyễn Hữu Hiếu"
   username: "HuuHieu03"
   student_id: "21020000"
   role: "Backend Architect"

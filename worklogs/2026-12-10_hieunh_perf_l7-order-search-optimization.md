@@ -3,7 +3,7 @@ worklog_id: "WL-20261210-HIEUNH-001"
 title: "L7: Xử lý N+1 query và bổ sung index tìm kiếm đơn hàng"
 date: "2026-12-10"
 author:
-  name: "Nguyễn Hữu Hiệu"
+  name: "Nguyễn Hữu Hiếu"
   username: "HuuHieu03"
   student_id: "21020000"
   role: "Backend Architect"
