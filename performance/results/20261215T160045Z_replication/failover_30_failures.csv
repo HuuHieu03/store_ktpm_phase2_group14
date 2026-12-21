@@ -1,6 +1,0 @@
-Method,Name,Error,Occurrences
-POST,POST /api/orders (failover),"ConnectionRefusedError(111, 'Connection refused')",1832
-POST,POST /api/orders (failover),CatchResponseError('500 DATABASE_ERROR'),8
-POST,POST /api/orders (failover),CatchResponseError('503 SERVICE_BUSY'),2
-POST,POST /api/orders (failover),"ReadTimeout(ReadTimeoutError(""HTTPConnectionPool(host='127.0.0.1', port=18080): Read timed out. (read timeout=10)""))",9
-POST,POST /api/orders (failover),RemoteDisconnected('Remote end closed connection without response'),11
