@@ -15,8 +15,9 @@ import java.util.concurrent.TimeUnit;
  * Small connection pools used only for catalog reads and GTID probes, one to the primary and one to the replica.
  *
  * <p>They are deliberately not the application's main pool: when the primary dies, the main Hikari pool waits
- * up to its connection timeout (30 s) for a connection, which would stall every catalog read. These pools give
- * up after {@code connectTimeout}, so a read can move to the other server at once. They are not Spring
+ * up to its connection timeout ({@code DB_POOL_WAIT_MS}, 3 s) for a connection, too long for a catalog read that
+ * the replica could answer. These pools give up after {@code connectTimeout}, so a read can move to the other
+ * server at once. They are not Spring
  * {@code DataSource} beans, which would switch off Spring Boot's own DataSource auto-configuration.
  */
 public class ReadReplicaConnections implements ReplicaFreshness.GtidProbe, AutoCloseable {
