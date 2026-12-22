@@ -1,0 +1,9 @@
+# OBS-01: dashboards come from files in the repository; nothing is set up by hand (spec AC-8).
+apiVersion: 1
+providers:
+  - name: store
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

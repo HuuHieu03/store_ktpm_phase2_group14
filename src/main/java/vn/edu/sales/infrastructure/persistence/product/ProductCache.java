@@ -11,7 +11,15 @@ public interface ProductCache {
 
     Optional<Product> getOrLoadDetail(Long id, Supplier<Optional<Product>> loader);
 
+    /**
+     * Detail for the public catalog, kept apart from {@link #getOrLoadDetail}: it may be loaded from a read
+     * replica, and internal readers (admin, soft delete) must never be handed replica data.
+     * {@link #invalidateDetail} clears both.
+     */
+    Optional<Product> getOrLoadCatalogDetail(Long id, Supplier<Optional<Product>> loader);
+
     void invalidatePages();
 
+    /** Clears the product's detail in both the internal and the catalog area. */
     void invalidateDetail(Long productId);
 }

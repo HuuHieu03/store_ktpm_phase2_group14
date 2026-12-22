@@ -1,5 +1,9 @@
 package vn.edu.sales.infrastructure.security;
 
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 @Component
-public class BcryptPasswordHasher implements PasswordHasher {
+public class BcryptPasswordHasher implements PasswordHasher, MeterBinder {
     private static final String BUSY_MESSAGE = "Hệ thống xác thực đang bận; vui lòng thử lại sau";
 
     private final PasswordEncoder passwordEncoder;
@@ -79,6 +83,26 @@ public class BcryptPasswordHasher implements PasswordHasher {
         } finally {
             semaphore.release();
         }
+    }
+
+    /** Bulkhead state for monitoring (OBS-01, O-5): free permits, calls let in or turned away, time spent waiting. */
+    @Override
+    public void bindTo(MeterRegistry registry) {
+        Gauge.builder("store.auth.bulkhead.available", semaphore, Semaphore::availablePermits)
+                .description("Free BCrypt bulkhead permits; 0 means the next call has to wait")
+                .register(registry);
+        FunctionCounter.builder("store.auth.bulkhead.calls", acquiredCount, AtomicLong::get)
+                .description("BCrypt calls by bulkhead result")
+                .tag("result", "acquired")
+                .register(registry);
+        FunctionCounter.builder("store.auth.bulkhead.calls", rejectedCount, AtomicLong::get)
+                .description("BCrypt calls by bulkhead result")
+                .tag("result", "rejected")
+                .register(registry);
+        FunctionCounter.builder("store.auth.bulkhead.wait", totalWaitNanos, nanos -> nanos.get() / 1e9)
+                .description("Total time BCrypt calls waited for a permit")
+                .baseUnit("seconds")
+                .register(registry);
     }
 
     public record BulkheadStats(long acquiredCount, long rejectedCount, long totalWaitNanos) {

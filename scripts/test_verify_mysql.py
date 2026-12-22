@@ -111,5 +111,36 @@ class VerifyMysqlScriptTest(unittest.TestCase):
             smoke.check_competing_cart_result("http://localhost:18082", "token", 7, 3, 10, "120000", replies)
 
 
+class ConcurrentCartPutTest(unittest.TestCase):
+    """L4: the concurrent PUT check passes only when every round has two 200s and one cart line."""
+
+    def fake_request(self, put_statuses):
+        puts = iter(put_statuses)
+
+        def request(base_url, path, method="GET", body=None, token=None):
+            if path == "/api/auth/register":
+                return 201, {"accessToken": "token"}
+            if method == "DELETE":
+                return 204, None
+            if method == "PUT":
+                return next(puts), None
+            return 200, [{"productId": 7, "quantity": 2}]
+        return request
+
+    def test_passes_when_both_puts_succeed_every_round(self):
+        with patch.object(smoke, "sql", return_value="7"), \
+                patch.object(smoke, "request", side_effect=self.fake_request([200] * 6)), \
+                redirect_stdout(io.StringIO()) as out:
+            smoke.exercise_cart_put_concurrently("http://localhost:18081", rounds=3)
+        self.assertIn("3/3 rounds", out.getvalue())
+
+    def test_fails_when_one_put_hits_the_duplicate_key(self):
+        with patch.object(smoke, "sql", return_value="7"), \
+                patch.object(smoke, "request", side_effect=self.fake_request([200, 409, 200, 200])), \
+                redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, r"1 of 2 rounds failed .*409"):
+                smoke.exercise_cart_put_concurrently("http://localhost:18081", rounds=2)
+
+
 if __name__ == "__main__":
     unittest.main()

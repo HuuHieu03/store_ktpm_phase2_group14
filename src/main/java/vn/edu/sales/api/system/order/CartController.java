@@ -22,8 +22,12 @@ import java.util.List;
 @RequestMapping("/api/cart")
 public class CartController {
     private final CartService service;
+    private final OrderPlacementMetrics placementMetrics;
 
-    public CartController(CartService service) { this.service = service; }
+    public CartController(CartService service, OrderPlacementMetrics placementMetrics) {
+        this.service = service;
+        this.placementMetrics = placementMetrics;
+    }
 
     @GetMapping
     public List<CartStore.Line> mine(Authentication authentication) {
@@ -53,7 +57,7 @@ public class CartController {
             @RequestHeader(value = OrderController.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Valid @RequestBody CheckoutRequest request) {
         return OrderController.placed(service.checkout(authentication.getName(), idempotencyKey,
-                request.recipientName(), request.recipientPhone(), request.shippingAddress(), request.expectedTotal()));
+                request.recipientName(), request.recipientPhone(), request.shippingAddress(), request.expectedTotal()), placementMetrics);
     }
 
     public record QuantityRequest(@NotNull @Min(1) Integer quantity) {}

@@ -3,7 +3,7 @@ worklog_id: "WL-20261125-HIEUNH-001"
 title: "ARCH-01: Đồng bộ khai báo package khớp với cấu trúc thư mục"
 date: "2026-11-25"
 author:
-  name: "Nguyễn Hữu Hiệu"
+  name: "Nguyễn Hữu Hiếu"
   username: "HuuHieu03"
   student_id: "21020000"
   role: "Backend Architect"

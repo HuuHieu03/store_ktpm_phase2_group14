@@ -75,8 +75,7 @@ Backend một cửa hàng: công bố sản phẩm, đặt đơn và quản lý 
 | GET | `/api/products/search` | public | Tìm kiếm sản phẩm theo từ khoá kết hợp phân trang |
 | GET | `/api/products/{id}` | public | Lấy chi tiết thông tin của 1 sản phẩm theo ID |
 | POST | `/api/products` | ADMIN | Tạo mới 1 sản phẩm (SKU, tên, mô tả, giá, tồn kho) |
-| PUT | `/api/products/{id}` | ADMIN | Cập nhật toàn bộ thông tin sản phẩm (tên, mô tả, giá, số lượng tồn) |
-| PATCH | `/api/products/{id}/stock` | ADMIN | Cập nhật nhanh số lượng tồn kho của sản phẩm |
+| PUT | `/api/products/{id}` | ADMIN | Cập nhật tên, mô tả, giá sản phẩm; bắt buộc gửi `version` vừa đọc (lệch → 409). Không sửa tồn kho |
 | DELETE | `/api/products/{id}` | ADMIN | Xoá 1 sản phẩm |
 
 ### 6.2. Giả hàng, đơn hàng và kho
@@ -97,7 +96,7 @@ Backend một cửa hàng: công bố sản phẩm, đặt đơn và quản lý 
 | GET | `/api/admin/orders/{id}` | ADMIN | Xem chi tiết thông tin bất kì đơn hàng nào theo ID |
 | PATCH | `/api/admin/orders/{id}/status` | ADMIN | Đổi trạng thái đơn (CONFIRMED, SHIPPING, COMPLETED, CANCELLED). Tuỳ chọn `expectedStatus` (lệch trạng thái hiện tại → 409 `ORDER_STATE_CHANGED`) và `reason` |
 | GET | `/api/admin/orders/{id}/history` | ADMIN | Lịch sử đổi trạng thái của đơn: ai, lúc nào, lý do |
-| GET | `/api/admin/products/{productId}/inventory` | ADMIN | Xem lịch sử biến động / xuất nhập tồn kho của 1 sản phẩm cụ thể |
+| GET | `/api/admin/products/{productId}/inventory` | ADMIN | Xem lịch sử biến động / xuất nhập tồn kho của 1 sản phẩm, mới nhất trước, phân trang `page`/`size` (tối đa 100) |
 | POST | `/api/admin/products/{productId}/inventory/adjustments` | ADMIN | Tạo phiếu điều chỉnh số lượng tồn kho ( tăng / giảm số lượng và ghi chú lý do ) |
 
 ## 7. Cài đặt và chạy
@@ -158,9 +157,48 @@ ADMIN dùng tài khoản bootstrap, không dùng ADMIN seed H2. Bootstrap chỉ 
 khi `users` còn trống, nên đặt trước khi đăng ký CUSTOMER. Đổi `.env` không đổi mật khẩu
 đã lưu trong database.
 
+**MySQL primary–replica (L9).** Thêm replica chỉ đọc, backup định kỳ lấy từ replica, và cho replica phục vụ
+đọc danh mục sản phẩm (danh sách, tìm kiếm, chi tiết):
+
+```powershell
+docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
+python scripts/verify_replication.py     # chép dữ liệu, chặn ghi trên replica, backup + khôi phục
+python scripts/verify_read_replica.py    # đọc danh mục từ replica (cần AUTH_RATE_LIMIT_ENABLED=false trong .env)
+```
+
+Chỉ đọc danh mục được đi replica, và chỉ khi replica chậm không quá 500 ms; sau khi admin sửa sản phẩm, khách
+thấy dữ liệu mới chậm nhất khoảng 750 ms. Giỏ, đơn, tồn kho lúc đặt hàng, tài khoản và màn admin luôn đọc DB chính.
+Replica chết thì đọc DB chính; DB chính chết thì vẫn xem được sản phẩm từ replica. Tắt bằng
+`READ_REPLICA_ENABLED=false`. Chi tiết và quy trình failover ở đầu `compose.replication.yaml`.
+
 Workbench: Standard TCP/IP, host `127.0.0.1`, port `3309`, username/password theo
 `MYSQL_USER`/`MYSQL_PASSWORD`, schema `single_store_team`. Không phải MySQL Windows
 cổng `3306`; mật khẩu database cũng không phải mật khẩu đăng nhập API.
+
+### Giám sát (OBS-01)
+
+Thêm `GRAFANA_ADMIN_PASSWORD` vào `.env`, rồi bật kèm Prometheus và Grafana:
+
+```bash
+docker compose -f compose.yaml -f compose.monitoring.yaml up --build -d --wait
+```
+
+- Grafana [127.0.0.1:3000](http://127.0.0.1:3000) (`admin` / `GRAFANA_ADMIN_PASSWORD`): dashboard
+  "Store: giám sát hệ thống" có sẵn, các panel O-1..O-9 (độ trễ và lỗi từng API, pool DB, CPU/heap,
+  bulkhead, cache, Redis dự phòng, đặt hàng, job), lọc theo BE.
+- Prometheus [127.0.0.1:9090/alerts](http://127.0.0.1:9090/alerts): 4 cảnh báo C-1..C-4 (BE mất liên lạc,
+  BE chưa sẵn sàng, 5xx > 1%, thu hồi token chạy không có Redis).
+- Mỗi BE có `/actuator/health/liveness`, `/actuator/health/readiness` và `/actuator/prometheus` trên cổng
+  quản trị `8081` bên trong mạng Docker; Nginx không chuyển `/actuator` ra ngoài (trả 404).
+- Mọi response có header `X-Request-Id`; body lỗi có `requestId` cùng giá trị. Tra một request lỗi:
+
+  ```bash
+  docker compose logs --no-log-prefix nginx api-1 api-2 | grep -F <requestId>
+  ```
+
+  Dòng Nginx cho biết BE nào xử lý (`upstream=`) và mất bao lâu (`urt=`); dòng BE có `[api-N,<requestId>]`.
+- Kiểm toàn bộ bằng gây lỗi thật (dừng MySQL/Redis, pause BE): `python3 scripts/verify_observability.py --all`,
+  kết quả ở `performance/results/<thời điểm>_obs/summary.json`.
 
 ## 8. Dùng thử tính năng và xem đặc tả API
 

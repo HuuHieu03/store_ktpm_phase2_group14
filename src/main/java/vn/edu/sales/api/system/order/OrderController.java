@@ -22,10 +22,13 @@ import java.util.List;
 public class OrderController {
     private final OrderService orderService;
     private final OrderStatusService orderStatusService;
+    private final OrderPlacementMetrics placementMetrics;
 
-    public OrderController(OrderService orderService, OrderStatusService orderStatusService) {
+    public OrderController(OrderService orderService, OrderStatusService orderStatusService,
+                           OrderPlacementMetrics placementMetrics) {
         this.orderService = orderService;
         this.orderStatusService = orderStatusService;
+        this.placementMetrics = placementMetrics;
     }
 
     static final String IDEMPOTENCY_KEY = "Idempotency-Key";
@@ -41,11 +44,12 @@ public class OrderController {
         List<OrderService.CreateLine> lines = request.items().stream()
                 .map(item -> new OrderService.CreateLine(item.productId(), item.quantity())).toList();
         return placed(orderService.place(authentication.getName(), idempotencyKey, request.recipientName(),
-                request.recipientPhone(), request.shippingAddress(), lines, request.expectedTotal()));
+                request.recipientPhone(), request.shippingAddress(), lines, request.expectedTotal()), placementMetrics);
     }
 
     /** 201 for a new order; 200 + Idempotent-Replayed when the same Idempotency-Key already produced it. */
-    static ResponseEntity<OrderResponse> placed(OrderService.Placement placement) {
+    static ResponseEntity<OrderResponse> placed(OrderService.Placement placement, OrderPlacementMetrics metrics) {
+        metrics.record(placement);
         OrderResponse body = OrderResponse.from(placement.order());
         if (placement.replayed()) return ResponseEntity.ok().header("Idempotent-Replayed", "true").body(body);
         return ResponseEntity.status(HttpStatus.CREATED).body(body);

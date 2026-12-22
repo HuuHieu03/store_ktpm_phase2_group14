@@ -124,7 +124,7 @@ GET {{base}}/api/products/{{c8ProductId}}
 GET {{base}}/api/admin/products/{{c8ProductId}}/inventory
 Authorization: Bearer {{c8AdminToken}}
 
-> {% client.test("audit balances", function() { client.assert(response.status === 200); client.assert(response.body.some(function(m) { return m.type === "SALE" && m.quantityChange === -2; })); client.assert(response.body.some(function(m) { return m.type === "SALE_REVERSAL" && m.quantityChange === 2; })); response.body.forEach(function(m) { client.assert(m.stockAfter === m.stockBefore + m.quantityChange); }); }); %}
+> {% client.test("audit balances", function() { client.assert(response.status === 200); client.assert(response.body.items.some(function(m) { return m.type === "SALE" && m.quantityChange === -2; })); client.assert(response.body.items.some(function(m) { return m.type === "SALE_REVERSAL" && m.quantityChange === 2; })); response.body.items.forEach(function(m) { client.assert(m.stockAfter === m.stockBefore + m.quantityChange); }); }); %}
 
 ### 19. CONC-03: A orders with an Idempotency-Key (fresh product id keeps the key unique per run), stock 10 -> 9
 POST {{base}}/api/orders

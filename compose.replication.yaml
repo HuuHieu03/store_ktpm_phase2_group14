@@ -1,0 +1,93 @@
+# MySQL master–slave (primary–replica) + periodic backup, layered on top of compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
+#   python3 scripts/verify_replication.py            # replication, read-only, backup + restore
+#
+# Both backends write to the primary. Public catalog reads (product list/search/detail) go to the replica
+# while it is at most 500 ms behind (READ_REPLICA_ENABLED, default on here); everything else reads the primary.
+# The replica is also a warm standby (manual failover) and the source of backups.
+# Manual failover, after the primary is lost (scripts/verify_replication.py --failover does the same):
+#   1. promote: STOP REPLICA IO_THREAD; then wait until the relay log is applied
+#        (SELECT WAIT_FOR_EXECUTED_GTID_SET(<RECEIVED_TRANSACTION_SET>, 300) returns 0);
+#      only then STOP REPLICA; RESET REPLICA ALL; SET PERSIST super_read_only=OFF; SET PERSIST read_only=OFF;
+#      RESET REPLICA ALL deletes the relay log: resetting a lagging replica loses acknowledged writes.
+#   2. DB_PRIMARY_HOST=mysql-replica docker compose -f compose.yaml -f compose.replication.yaml \
+#        up -d --no-deps api-1 api-2
+# Start over with: docker compose -f compose.yaml -f compose.replication.yaml down -v
+
+services:
+  mysql:
+    command: [--server-id=1, --log-bin=mysql-bin, --binlog-format=ROW, --gtid-mode=ON,
+              --enforce-gtid-consistency=ON]
+    environment:
+      MYSQL_REPLICATION_USER: ${MYSQL_REPLICATION_USER:-repl}
+      MYSQL_REPLICATION_PASSWORD: ${MYSQL_REPLICATION_PASSWORD:?Set MYSQL_REPLICATION_PASSWORD in .env}
+      # Time zone tables are not used (JDBC sets the zone) and would only add noise to the binlog.
+      MYSQL_INITDB_SKIP_TZINFO: "1"
+    volumes:
+      - ./docker/mysql/primary-init.sh:/docker-entrypoint-initdb.d/10-replication-user.sh:ro
+
+  mysql-replica:
+    image: mysql:8.4
+    # No MYSQL_DATABASE / MYSQL_USER: the database, the application user and every row come from the
+    # primary through replication. Creating them here as well would make replication stop on a conflict.
+    command: [--server-id=2, --log-bin=mysql-bin, --binlog-format=ROW, --gtid-mode=ON,
+              --enforce-gtid-consistency=ON, --relay-log=relay-bin]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_REPLICATION_USER: ${MYSQL_REPLICATION_USER:-repl}
+      MYSQL_REPLICATION_PASSWORD: ${MYSQL_REPLICATION_PASSWORD:?Set MYSQL_REPLICATION_PASSWORD in .env}
+      REPLICATION_SOURCE_HOST: mysql
+      MYSQL_INITDB_SKIP_TZINFO: "1"
+    ports:
+      - "127.0.0.1:${MYSQL_REPLICA_HOST_PORT:-3310}:3306"
+    volumes:
+      - mysql_replica_data:/var/lib/mysql
+      - ./docker/mysql/replica-init.sh:/docker-entrypoint-initdb.d/10-replica.sh:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      # Healthy only while both replication threads run.
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysql --protocol=tcp -h127.0.0.1 -uroot -e 'SHOW REPLICA STATUS\\G' | grep -cE 'Replica_(IO|SQL)_Running: Yes' | grep -q 2"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  mysql-backup:
+    image: mysql:8.4
+    entrypoint: ["/bin/bash", "/usr/local/bin/backup.sh"]
+    environment:
+      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      BACKUP_HOST: mysql-replica
+      BACKUP_DATABASE: single_store_team
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-86400}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./docker/mysql/backup.sh:/usr/local/bin/backup.sh:ro
+      - mysql_backup:/backups
+    depends_on:
+      mysql-replica:
+        condition: service_healthy
+
+  # Which server the backends write to. Only changed for a failover (DB_PRIMARY_HOST=mysql-replica).
+  api-1:
+    environment:
+      DB_URL: jdbc:mysql://${DB_PRIMARY_HOST:-mysql}:3306/single_store_team?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok
+      # Only for the failover rehearsal, whose writer registers 5 users a second (the limit is 20 a minute).
+      AUTH_RATE_LIMIT_ENABLED: ${AUTH_RATE_LIMIT_ENABLED:-true}
+      # Public catalog reads (product list/search/detail) from the replica, at most 1 s stale (spec L9 part 2).
+      READ_REPLICA_ENABLED: ${READ_REPLICA_ENABLED:-true}
+      READ_REPLICA_URL: jdbc:mysql://mysql-replica:3306/single_store_team?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok
+
+  api-2:
+    environment:
+      DB_URL: jdbc:mysql://${DB_PRIMARY_HOST:-mysql}:3306/single_store_team?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok
+      AUTH_RATE_LIMIT_ENABLED: ${AUTH_RATE_LIMIT_ENABLED:-true}
+      READ_REPLICA_ENABLED: ${READ_REPLICA_ENABLED:-true}
+      READ_REPLICA_URL: jdbc:mysql://mysql-replica:3306/single_store_team?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok
+
+volumes:
+  mysql_replica_data:
+  mysql_backup:

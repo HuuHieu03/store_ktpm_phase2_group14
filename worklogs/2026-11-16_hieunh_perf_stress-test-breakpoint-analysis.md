@@ -3,7 +3,7 @@ worklog_id: "WL-20261116-HIEUNH-001"
 title: "Kiểm thử đo tải và xác định điểm gãy năng lực hệ thống (Capacity Limit / Breakpoint) trên Kaggle"
 date: "2026-11-16"
 author:
-  name: "Nguyễn Hữu Hiệu"
+  name: "Nguyễn Hữu Hiếu"
   username: "HuuHieu03"
   student_id: "21020000"
   role: "Performance QA / Backend Architect"
