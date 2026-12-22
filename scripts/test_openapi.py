@@ -52,7 +52,7 @@ class OpenApiContractTest(unittest.TestCase):
                 expected[(prefix + suffix, method)] = codes.get(status.group(1), "200") if status else "200"
         actual = {(p, m): op for p, m, op in operations()}
         self.assertEqual(set(actual), set(expected))
-        self.assertEqual(len(actual), 31)
+        self.assertEqual(len(actual), 35)
         for key, status in expected.items():
             self.assertIn(status, actual[key]["responses"], key)
 
@@ -86,7 +86,7 @@ class OpenApiContractTest(unittest.TestCase):
             # SecurityConfig: logout and logout-all need a token (any role); the rest of /api/auth/** is public.
             logout = path in ("/api/auth/logout", "/api/auth/logout-all")
             public = (path.startswith("/api/auth/") and not logout) or path == "/api/health" or (
-                method == "get" and path.startswith("/api/products"))
+                method == "get" and (path.startswith("/api/products") or path == "/api/flash-sales"))
             if public:
                 self.assertEqual(op["security"], [])
                 self.assertEqual(op["x-roles"], [])

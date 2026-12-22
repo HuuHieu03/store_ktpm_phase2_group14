@@ -38,6 +38,9 @@
     },
     {
       "name": "Inventory"
+    },
+    {
+      "name": "Flash Sale"
     }
   ],
   "security": [
@@ -847,7 +850,7 @@
         ],
         "operationId": "getCart",
         "summary": "Xem giỏ của mình",
-        "description": "Quyền: CUSTOMER. Không giữ chỗ tồn kho.",
+        "description": "Quyền: CUSTOMER. Không giữ chỗ tồn kho. Đơn giá đã bao gồm ưu đãi đang áp dụng. Giỏ hàng không giữ suất Flash Sale.",
         "security": [
           {
             "bearerAuth": []
@@ -1053,7 +1056,7 @@
         ],
         "operationId": "checkout",
         "summary": "Tạo đơn từ toàn bộ giỏ",
-        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After.",
+        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
         "security": [
           {
             "bearerAuth": []
@@ -1179,7 +1182,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Đặt đơn trực tiếp",
-        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After.",
+        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
         "security": [
           {
             "bearerAuth": []
@@ -1892,6 +1895,184 @@
           }
         ]
       }
+    },
+    "/api/flash-sales": {
+      "get": {
+        "tags": [
+          "Flash Sale"
+        ],
+        "operationId": "getFlashSaleSchedule",
+        "summary": "Xem các ưu đãi đang và sắp diễn ra",
+        "description": "Công khai. Chỉ trả sản phẩm đang bán, còn hàng và còn suất với giá ưu đãi thấp hơn giá bán. Dùng serverTime để xác định khung giờ đang áp dụng, từ startsAt đến trước endsAt.",
+        "security": [],
+        "x-roles": [],
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashSaleSchedule"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/DatabaseError"
+          }
+        }
+      }
+    },
+    "/api/admin/flash-sales": {
+      "get": {
+        "tags": [
+          "Flash Sale"
+        ],
+        "operationId": "listAdminFlashSales",
+        "summary": "Xem toàn bộ lịch Flash Sale",
+        "description": "Quyền ADMIN. Bao gồm các chương trình đã dừng, đã hết suất hoặc đã kết thúc.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "ADMIN"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashSaleSchedule"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/DatabaseError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Flash Sale"
+        ],
+        "operationId": "createFlashSale",
+        "summary": "Tạo Flash Sale cho một sản phẩm",
+        "description": "Quyền ADMIN. Giá ưu đãi phải thấp hơn giá bán. Số suất không vượt tồn kho. Thời gian kết thúc phải sau hiện tại và sau thời gian bắt đầu. Lịch trùng với chương trình khác của cùng sản phẩm trả 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "ADMIN"
+        ],
+        "responses": {
+          "201": {
+            "description": "Đã tạo Flash Sale.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashSale"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/DatabaseError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSale"
+              },
+              "example": {
+                "productId": 1,
+                "salePrice": 90000,
+                "startsAt": "2030-01-01T03:00:00Z",
+                "endsAt": "2030-01-01T04:00:00Z",
+                "quota": 5
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/flash-sales/{id}/stop": {
+      "patch": {
+        "tags": [
+          "Flash Sale"
+        ],
+        "operationId": "stopFlashSale",
+        "summary": "Dừng Flash Sale",
+        "description": "Quyền ADMIN. Dừng chương trình đang hoặc sắp diễn ra. Đơn đã tạo giữ nguyên giá. Trả 409 nếu chương trình không tồn tại, đã dừng hoặc đã kết thúc.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "ADMIN"
+        ],
+        "responses": {
+          "204": {
+            "description": "Đã dừng Flash Sale."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/DatabaseError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2352,6 +2533,21 @@
             "type": "integer",
             "format": "int32",
             "minimum": 1
+          },
+          "flashSale": {
+            "description": "Ưu đãi đang áp dụng cho unitPrice. Giá trị null khi bán theo giá thường.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FlashSale"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
           }
         }
       },
@@ -2383,6 +2579,13 @@
             "maxLength": 500,
             "pattern": ".*\\S.*",
             "description": "Không được rỗng hoặc chỉ chứa khoảng trắng."
+          },
+          "expectedTotal": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 9999999999999.99,
+            "multipleOf": 0.01,
+            "description": "Tổng tiền khách đã xác nhận. Nếu khác tổng tiền do máy chủ tính, trả 409 và không tạo đơn."
           }
         }
       },
@@ -2441,6 +2644,13 @@
             },
             "minItems": 1,
             "description": "Không null, không có phần tử null, không lặp productId. Không truyền giá; server lấy giá từ database."
+          },
+          "expectedTotal": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 9999999999999.99,
+            "multipleOf": 0.01,
+            "description": "Tổng tiền khách đã xác nhận. Nếu khác tổng tiền do máy chủ tính, trả 409 và không tạo đơn."
           }
         }
       },
@@ -2827,6 +3037,137 @@
           "changedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CreateSale": {
+        "type": "object",
+        "required": [
+          "productId",
+          "salePrice",
+          "startsAt",
+          "endsAt",
+          "quota"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "salePrice": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 9999999999999.99,
+            "multipleOf": 0.01
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quota": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          }
+        }
+      },
+      "FlashSale": {
+        "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "salePrice",
+          "startsAt",
+          "endsAt",
+          "quota",
+          "sku",
+          "name",
+          "originalPrice",
+          "stockQuantity",
+          "sold",
+          "stopped",
+          "productActive"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "productId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "salePrice": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 9999999999999.99,
+            "multipleOf": 0.01
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quota": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "originalPrice": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 9999999999999.99,
+            "multipleOf": 0.01
+          },
+          "stockQuantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sold": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "stopped": {
+            "type": "boolean"
+          },
+          "productActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FlashSaleSchedule": {
+        "type": "object",
+        "required": [
+          "serverTime",
+          "items"
+        ],
+        "properties": {
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlashSale"
+            }
           }
         }
       }

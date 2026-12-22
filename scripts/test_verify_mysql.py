@@ -8,9 +8,11 @@ import verify_mysql as smoke
 
 
 class VerifyMysqlScriptTest(unittest.TestCase):
-    def run_readiness(self, query_results):
+    def run_readiness(self, query_results, docs_status=401, sale_status=200):
         with patch.object(smoke, "sql", side_effect=query_results), \
-                patch.object(smoke, "request", side_effect=[(200, {"status": "UP"}), (200, {})]), \
+                patch.object(smoke, "request", side_effect=[
+                    (200, {"status": "UP"}), (docs_status, None),
+                    (sale_status, {"serverTime": "2026-12-22T03:00:00Z", "items": []})]), \
                 patch("sys.argv", ["verify_mysql.py"]), redirect_stdout(io.StringIO()):
             smoke.main()
 
@@ -19,6 +21,16 @@ class VerifyMysqlScriptTest(unittest.TestCase):
             self.run_readiness(["single_store_team", "\n".join(smoke.EXPECTED_TABLES | {"flyway_schema_history"}),
                                 "1\t1\n2\t1", "0"])
             exercise.assert_not_called()
+
+    def test_mysql_rejects_public_dev_docs(self):
+        with self.assertRaisesRegex(RuntimeError, "restrict anonymous"):
+            self.run_readiness(["single_store_team", "\n".join(smoke.EXPECTED_TABLES | {"flyway_schema_history"}),
+                                "1\t1\n2\t1", "0"], docs_status=200)
+
+    def test_mysql_requires_public_flash_sale_schedule(self):
+        with self.assertRaisesRegex(RuntimeError, "Flash Sale schedule"):
+            self.run_readiness(["single_store_team", "\n".join(smoke.EXPECTED_TABLES | {"flyway_schema_history"}),
+                                "1\t1\n2\t1", "0"], sale_status=500)
 
     def test_wrong_database_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "Wrong database"):
