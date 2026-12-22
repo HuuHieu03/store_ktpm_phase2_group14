@@ -51,7 +51,46 @@
 - Các pha chạy tuần tự trên cùng database, dữ liệu người dùng/đơn tăng dần; đây là giới hạn của phép so sánh giữa các pha.
 - Kết quả chỉ mô tả commit và môi trường ở trên, không phải cam kết hiệu năng production.
 
+## Chi tiết theo từng API
+
+Lấy từ `*_stats.csv` của Locust.
+
+| Pha | API | Requests | Lỗi | RPS | p50 ms | p95 ms | p99 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| hotspot_10 | POST /api/orders (hotspot) | 7039 | 5789 | 118.58 | 71 | 160 | 220 |
+| hotspot_50 | POST /api/orders (hotspot) | 11965 | 10492 | 201.41 | 220 | 340 | 430 |
+| hotspot_100 | POST /api/orders (hotspot) | 19820 | 17479 | 221.15 | 430 | 560 | 830 |
+| hotspot_200 | POST /api/orders (hotspot) | 18597 | 16415 | 207.56 | 930 | 1300 | 1800 |
+| oversell_100 | POST /api/orders (hotspot) | 29382 | 29082 | 494.90 | 110 | 310 | 480 |
+
+## Lỗi theo lý do
+
+Lấy từ `*_failures.csv`.
+
+| Pha | API | Lý do | Số lần |
+|---|---|---|---:|
+| hotspot_10 | POST /api/orders (hotspot) | CatchResponseError('lock_conflict') | 5789 |
+| hotspot_50 | POST /api/orders (hotspot) | CatchResponseError('lock_conflict') | 10492 |
+| hotspot_100 | POST /api/orders (hotspot) | CatchResponseError('lock_conflict') | 17479 |
+| hotspot_200 | POST /api/orders (hotspot) | CatchResponseError('lock_conflict') | 16415 |
+| oversell_100 | POST /api/orders (hotspot) | CatchResponseError('lock_conflict') | 2256 |
+| oversell_100 | POST /api/orders (hotspot) | CatchResponseError('out_of_stock') | 26826 |
+
+## Tài nguyên theo pha
+
+Trung bình / cao nhất của mọi mẫu trong `*_resources.csv`, gồm cả lúc khởi động. CPU tiến trình tính theo % của một lõi.
+
+| Pha | `system_cpu_percent` | `api_cpu_percent` | `api_rss_mb` | `locust_cpu_percent` | `locust_rss_mb` | `mysqld_cpu_percent` | `mysqld_rss_mb` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| hotspot_10 | 81.6 / 97.0 | 220.1 / 308.3 | 501.3 / 629.3 | 31.2 / 99.4 | 57.6 / 67.7 | 52.3 / 70.5 | 415.9 / 417.6 |
+| hotspot_50 | 66.8 / 90.4 | 119.2 / 242.2 | 529.3 / 541.9 | 48.7 / 99.4 | 59.0 / 60.3 | 77.0 / 91.9 | 419.0 / 421.4 |
+| hotspot_100 | 62.5 / 68.5 | 90.9 / 110.4 | 553.6 / 554.3 | 51.4 / 98.9 | 62.6 / 66.1 | 84.6 / 91.9 | 423.9 / 425.2 |
+| hotspot_200 | 61.9 / 70.1 | 90.2 / 120.4 | 593.7 / 605.7 | 50.1 / 99.4 | 68.2 / 69.7 | 83.0 / 92.0 | 426.9 / 428.6 |
+| oversell_100 | 61.6 / 70.9 | 105.7 / 143.9 | 610.8 / 612.5 | 78.3 / 98.9 | 61.8 / 63.2 | 52.3 / 85.8 | 429.0 / 429.1 |
+
 ## Tệp minh chứng
+
+Các file dưới đây nằm trong [raw-evidence-sonha.tar.xz](../raw-evidence-sonha.tar.xz), thư mục `20261122T090451Z/`.
 
 `metadata.json`, `summary.csv`, `*_stats.csv`, `*_failures.csv`, `*_stats_history.csv`, `*_report.html`, `*_resources.csv`, `*_locust.log`, `api.log`.
 

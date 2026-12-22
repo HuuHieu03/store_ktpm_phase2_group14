@@ -1,6 +1,0 @@
-phase,users,duration_seconds,requests,failures,failure_percent,rps,p50_ms,p95_ms,p99_ms,exit_code
-repl_mixed_100,100,90,4263,0,0.0,47.75,4.0,120.0,140.0,0
-repl_hotspot_100,100,60,1598,0,0.0,27.03,3600.0,4100.0,4200.0,0
-backup_off_30,30,60,861,0,0.0,14.58,3.0,110.0,120.0,0
-backup_on_30,30,60,861,0,0.0,14.56,3.0,110.0,120.0,0
-failover_30,30,120,8305,2441,29.39,69.49,52.0,150.0,300.0,1

@@ -71,7 +71,57 @@
 - Các pha chạy tuần tự trên cùng database, dữ liệu người dùng/đơn tăng dần; đây là giới hạn của phép so sánh giữa các pha.
 - Kết quả chỉ mô tả commit và môi trường ở trên, không phải cam kết hiệu năng production.
 
+## Chi tiết theo từng API
+
+Lấy từ `*_stats.csv` của Locust.
+
+| Pha | API | Requests | Lỗi | RPS | p50 ms | p95 ms | p99 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| repl_mixed_100 | GET /api/orders/me | 427 | 0 | 4.79 | 7 | 16 | 25 |
+| repl_mixed_100 | GET /api/products | 2539 | 0 | 28.48 | 2 | 4 | 14 |
+| repl_mixed_100 | GET /api/products/{id} | 652 | 0 | 7.31 | 2 | 4 | 8 |
+| repl_mixed_100 | POST /api/auth/login | 428 | 0 | 4.80 | 83 | 98 | 110 |
+| repl_mixed_100 | POST /api/orders | 220 | 0 | 2.47 | 31 | 47 | 61 |
+| repl_hotspot_100 | POST /api/orders (hotspot) | 2256 | 0 | 38.19 | 2600 | 2700 | 2800 |
+| backup_off_30 | GET /api/orders/me | 70 | 0 | 1.19 | 19 | 27 | 31 |
+| backup_off_30 | GET /api/products | 496 | 0 | 8.40 | 2 | 3 | 6 |
+| backup_off_30 | GET /api/products/{id} | 148 | 0 | 2.51 | 2 | 4 | 7 |
+| backup_off_30 | POST /api/auth/login | 94 | 0 | 1.59 | 80 | 89 | 110 |
+| backup_off_30 | POST /api/orders | 59 | 0 | 1.00 | 22 | 31 | 40 |
+| backup_on_30 | GET /api/orders/me | 97 | 0 | 1.64 | 18 | 20 | 25 |
+| backup_on_30 | GET /api/products | 523 | 0 | 8.86 | 2 | 3 | 5 |
+| backup_on_30 | GET /api/products/{id} | 122 | 0 | 2.07 | 2 | 3 | 5 |
+| backup_on_30 | POST /api/auth/login | 85 | 0 | 1.44 | 81 | 89 | 95 |
+| backup_on_30 | POST /api/orders | 42 | 0 | 0.71 | 24 | 33 | 110 |
+| failover_30 | POST /api/orders (failover) | 8937 | 1862 | 74.97 | 28 | 62 | 120 |
+
+## Lỗi theo lý do
+
+Lấy từ `*_failures.csv`.
+
+| Pha | API | Lý do | Số lần |
+|---|---|---|---:|
+| failover_30 | POST /api/orders (failover) | ConnectionRefusedError(111, 'Connection refused') | 1832 |
+| failover_30 | POST /api/orders (failover) | CatchResponseError('500 DATABASE_ERROR') | 8 |
+| failover_30 | POST /api/orders (failover) | CatchResponseError('503 SERVICE_BUSY') | 2 |
+| failover_30 | POST /api/orders (failover) | ReadTimeout(ReadTimeoutError("HTTPConnectionPool(host='127.0.0.1', port=18080): Read timed out. (read timeout=10)")) | 9 |
+| failover_30 | POST /api/orders (failover) | RemoteDisconnected('Remote end closed connection without response') | 11 |
+
+## Tài nguyên theo pha
+
+Trung bình / cao nhất của mọi mẫu trong `*_resources.csv`, gồm cả lúc khởi động. CPU tiến trình tính theo % của một lõi.
+
+| Pha | `system_cpu_percent` | `api_cpu_percent` | `api_rss_mb` | `locust_cpu_percent` | `locust_rss_mb` | `mysqld_cpu_percent` | `mysqld_rss_mb` | `mysqld_2_cpu_percent` | `mysqld_2_rss_mb` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| repl_mixed_100 | 25.7 / 39.6 | 65.5 / 110.5 | 550.0 / 724.4 | 9.4 / 94.4 | 60.3 / 60.6 | 6.0 / 8.0 | 416.5 / 416.9 | 5.0 / 6.0 | 440.3 / 440.6 |
+| repl_hotspot_100 | 30.0 / 37.5 | 51.9 / 85.9 | 538.7 / 543.4 | 10.8 / 93.5 | 62.5 / 63.1 | 20.3 / 22.5 | 420.1 / 421.5 | 11.8 / 13.0 | 443.3 / 445.0 |
+| backup_off_30 | 11.6 / 29.6 | 18.5 / 35.5 | 544.7 / 545.2 | 5.3 / 91.0 | 57.9 / 58.2 | 4.8 / 6.0 | 422.8 / 423.0 | 4.1 / 4.5 | 446.9 / 447.1 |
+| backup_on_30 | 13.3 / 32.3 | 18.8 / 74.5 | 567.1 / 579.4 | 5.6 / 94.5 | 56.1 / 58.2 | 5.1 / 7.0 | 423.8 / 424.1 | 6.5 / 7.5 | 460.6 / 463.5 |
+| failover_30 | 40.0 / 91.6 | 34.0 / 67.5 | 589.0 / 601.6 | 14.3 / 83.5 | 58.7 / 59.3 | 27.9 / 32.5 | 452.8 / 477.1 | 23.9 / 41.5 | 472.5 / 478.6 |
+
 ## Tệp minh chứng
+
+Các file dưới đây nằm trong [raw-evidence-sonha.tar.xz](../raw-evidence-sonha.tar.xz), thư mục `20261215T160045Z_replication/`.
 
 `metadata.json`, `summary.csv`, `*_stats.csv`, `*_failures.csv`, `*_stats_history.csv`, `*_report.html`, `*_resources.csv`, `*_locust.log`, `api.log`; replication: `*_replication.csv`, `failover_*_acks.tsv`, `api_after_failover.log`, `replica_mysqld.log`.
 

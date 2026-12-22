@@ -81,7 +81,7 @@ python3 scripts/verify_observability.py --all                                   
 
 ### 3.1 Gây lỗi trên Docker (2 BE + Nginx + MySQL + Redis + Prometheus + Grafana)
 
-Lượt chính thức [`20261222T042558Z_obs`](../performance/results/20261222T042558Z_obs/summary.json): **8/8 bước đạt**.
+Lượt chính thức [`20261222T042558Z_obs`](../performance/results/20261222T042558Z_obs/REPORT.md): **8/8 bước đạt**.
 
 | Kiểm | Yêu cầu | Đo được |
 |---|---|---|
@@ -98,8 +98,8 @@ Lượt chính thức [`20261222T042558Z_obs`](../performance/results/20261222T0
 | Mã tra cứu ở response 200/400/401/403/404/409/429 | Header = `requestId` trong body | Khớp 7/7; mã client tự gửi bị thay bằng mã Nginx sinh |
 | Lần 20 request lỗi lấy ngẫu nhiên trong lượt tải | 1 dòng Nginx + log BE, 1 lệnh `grep` | **20/20** (lượt tải gửi 44.069 request, 11.024 lỗi 401/404) |
 
-Hai lượt chạy trước để lại làm bằng chứng lần sửa: [`20261221T152459Z_obs`](../performance/results/20261221T152459Z_obs/)
-(C-3 bật sau 35 s) và [`20261222T035458Z_obs`](../performance/results/20261222T035458Z_obs/) (C-3 bật sau 59,7 s); cách
+Hai lượt chạy trước để lại làm bằng chứng lần sửa: [`20261221T152459Z_obs`](../performance/results/20261221T152459Z_obs/REPORT.md)
+(C-3 bật sau 35 s) và [`20261222T035458Z_obs`](../performance/results/20261222T035458Z_obs/REPORT.md) (C-3 bật sau 59,7 s); cách
 sửa ở mục 5. Lúc chạy, code nằm trong working tree trên nền `e9ef911` (chưa commit), nên `summary.json` ghi commit đó;
 sau đó code được commit nguyên vẹn thành 4 commit ở đầu file.
 
@@ -206,7 +206,7 @@ CPU; cái được là phát hiện sự cố trong 9–15 s thay vì không bao
 
 ## 7. Tài liệu và kết quả
 
-- Kết quả gây lỗi: [`performance/results/20261222T042558Z_obs/summary.json`](../performance/results/20261222T042558Z_obs/summary.json).
+- Kết quả gây lỗi: [`performance/results/20261222T042558Z_obs/REPORT.md`](../performance/results/20261222T042558Z_obs/REPORT.md).
 - Kết quả Kaggle (lượt `20261222T063433Z` và `20261222T064618Z`: `OBS_REPORT.md`, CSV Locust, CPU, chuỗi số đo, log):
   **không commit** để repo nhẹ; Sơn giữ bản nén, cần thì xin. Chạy lại được bằng notebook
   `performance/kaggle_load_test.ipynb` với `REF = aaa689d`, `SCENARIO = 'obs'` / `'obs_hotspot'`.
