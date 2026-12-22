@@ -10,6 +10,7 @@ import java.util.Optional;
 public interface OrderRepository {
     Order save(Order order);
     Optional<Order> findById(Long id);
+    List<Order> findAllByIds(List<Long> ids);
     Optional<Order> findByIdForUpdate(Long id);
     /** Empty when another transaction holds the order, instead of waiting for it. */
     Optional<Order> findByIdForUpdateSkipLocked(Long id);

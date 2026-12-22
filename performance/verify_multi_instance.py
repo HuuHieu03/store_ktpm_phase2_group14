@@ -221,11 +221,12 @@ def run_suite_a(base_url: str, env: dict[str, str], test_rate_limit: bool) -> di
                 "price": 100000, "stockQuantity": 50
             }, headers=auth)
             if create.status == 201:
-                pid = json.loads(create.body)["id"]
+                created = json.loads(create.body)
+                pid = created["id"]
                 http_request(base_url, "GET", f"/api/products/{pid}")  # populate Redis detail cache
                 http_request(base_url, "PUT", f"/api/products/{pid}", {
                     "name": "Sync Test Updated", "description": "multi-instance",
-                    "price": 155000, "stockQuantity": 50
+                    "price": 155000, "version": created["version"]
                 }, headers=auth)
                 stale = 0
                 for _ in range(10):
