@@ -79,7 +79,7 @@ public class SecurityConfig {
                     if (openMonitoring) {
                         auth.requestMatchers(EndpointRequest.to("health", "prometheus")).permitAll();
                     }
-                    auth.requestMatchers(HttpMethod.GET, "/api/products/**").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/products/**", "/api/flash-sales").permitAll();
                     auth.requestMatchers("/api/cart/**", "/api/cart").hasRole("CUSTOMER");
                     auth.requestMatchers("/api/orders/**").hasRole("CUSTOMER");
                     auth.requestMatchers("/api/products/**", "/api/admin/**").hasRole("ADMIN");

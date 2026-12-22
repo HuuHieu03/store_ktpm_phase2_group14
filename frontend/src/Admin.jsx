@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PackageOpen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { PackageOpen, Pencil, Plus, Trash2, Zap } from 'lucide-react'
 import { productPath } from './api'
 import { dateTime, fields, money } from './domain'
 import { Loading, Modal, Pager, SearchBox, useData } from './ui'
@@ -32,6 +32,7 @@ export function Products({ api, revision, busy, run, open, refresh, notify }) {
           <div className="grow"><strong>{p.name}</strong><p>{p.sku} · {money(p.price)}</p></div>
           <span className={p.stockQuantity ? 'stock' : 'sold'}>{p.stockQuantity ? 'Tồn kho ' + p.stockQuantity : 'Hết hàng'}</span>
           <div className="row">
+            <button disabled={busy || !p.stockQuantity} onClick={() => open('sale', p)}><Zap/>Sale</button>
             <button disabled={busy} onClick={() => open('inventory', p)}><PackageOpen/> Kho</button>
             <button disabled={busy} onClick={() => open('edit', p)}><Pencil/> Sửa</button>
             <button className="icon danger" disabled={busy} aria-label={'Ngừng bán ' + p.name}

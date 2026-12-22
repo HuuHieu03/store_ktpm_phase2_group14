@@ -13,6 +13,9 @@ import { Modal, useData, Loading } from './ui'
 import { ProductDetail, Cart, Checkout } from './Store'
 import { Store } from './Catalog.jsx'
 import { Products, ProductForm, Inventory } from './Admin'
+import { useSales } from './FlashSale'
+import { priceProduct, remaining } from './flash'
+import { SaleAdmin, SaleForm } from './SaleAdmin'
 import { Orders, OrderDetail } from './Orders'
 
 function App() {
@@ -54,7 +57,10 @@ function App() {
   const user = profile.data
   const admin = user?.roles.includes('ADMIN')
   const readCatalog = useCallback((_, { signal }) => loadCatalog(api, signal), [api])
-  const catalog = useData(readCatalog, !admin && 'catalog', revision)
+  const sales = useSales(api, !!admin, revision)
+  const products = useData(readCatalog, (!admin || modal?.type === 'sale') && 'catalog', revision)
+  const catalog = admin ? products : { ...products,
+    data: products.data?.map(p => priceProduct(p, sales.offers.get(p.id))) }
   function toggleFavorite(sku) {
     const next = favorites.includes(sku) ? favorites.filter(value => value !== sku) : [...favorites, sku]
     setFavorites(next)
@@ -66,7 +72,7 @@ function App() {
     if (page !== 'home') navigate('home')
     else { close(); window.scrollTo(0, 0) }
   }
-  const cart = useData(api, user && !admin && '/cart', revision)
+  const cart = useData(api, user && !admin && '/cart', revision + ':' + sales.signature)
   const count = cart.data?.reduce((n, line) => n + line.quantity, 0) ?? 0
 
   useEffect(() => {
@@ -110,15 +116,17 @@ function App() {
     run(async () => {
       const lines = await api('/cart')
       const existing = lines.find(line => line.productId === item.id)?.quantity ?? 0
+      if (item.flashSale && existing + quantity > remaining(item.flashSale))
+        throw new Error('Chỉ còn ' + remaining(item.flashSale) + ' suất Flash Sale. Trong giỏ đã có ' + existing + ' sản phẩm.')
       await api('/cart/items/' + item.id, { method: 'PUT', body: { quantity: existing + quantity } })
       close()
       refresh()
       notify('Đã thêm vào giỏ hàng')
     })
   }
-  const ctx = { browse, page, filters, setFilters, catalog, favorites, toggleFavorite, api, admin, user, cart, busy, run, open, close, notify, revision, refresh, navigate, add }
+  const ctx = { sales, browse, page, filters, setFilters, catalog, favorites, toggleFavorite, api, admin, user, cart, busy, run, open, close, notify, revision, refresh, navigate, add }
   const Panel = { login: Auth, register: Auth, account: Account, detail: ProductDetail,
-    checkout: Checkout, edit: ProductForm, inventory: Inventory, order: OrderDetail }[modal?.type]
+    checkout: Checkout, sale: SaleForm, edit: ProductForm, inventory: Inventory, order: OrderDetail }[modal?.type]
   const errorBox = error && <p className="error" role="alert">{error}</p>
 
   return <>
@@ -129,6 +137,7 @@ function App() {
         <button onClick={() => clearSession('Đã xóa phiên trên tab này')}>Quay về cửa hàng</button>}</>
         : page === 'orders' ? <Orders {...ctx}/>
         : page === 'cart' ? <Cart {...ctx}/>
+        : admin && page === 'sales' ? <SaleAdmin {...ctx}/>
         : admin ? <Products {...ctx}/> : <Store {...ctx}/>}
     </main>
     {!admin && <ShopFooter {...ctx}/>}

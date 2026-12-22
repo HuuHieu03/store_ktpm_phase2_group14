@@ -3,6 +3,7 @@ package vn.edu.sales.application.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import vn.edu.sales.application.port.out.*;
+import vn.edu.sales.application.services.FlashSaleService;
 import vn.edu.sales.application.services.OrderService;
 import vn.edu.sales.domain.exception.BusinessConflictException;
 import vn.edu.sales.domain.model.*;
@@ -42,7 +43,7 @@ class OrderServiceTest {
             }
         };
         service = new OrderService(orders, products, users, transactions, inventory, searches,
-                idempotency, java.time.Duration.ofSeconds(10));
+                idempotency, mock(FlashSaleService.class), java.time.Duration.ofSeconds(10));
         when(users.findByEmail("admin@example.com"))
                 .thenReturn(Optional.of(new User(4L, "admin@example.com", "hash",
                         "Admin", Role.ADMIN, UserStatus.ACTIVE, null)));

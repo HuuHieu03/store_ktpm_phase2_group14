@@ -1,11 +1,17 @@
 package vn.edu.sales.application.port.out;
 
+import vn.edu.sales.domain.model.FlashSale;
+
 import java.math.BigDecimal;
 import java.util.List;
 
 public interface CartStore {
     record Line(Long productId, String sku, String name, BigDecimal unitPrice,
-                int stockQuantity, String productStatus, int quantity) {}
+                int stockQuantity, String productStatus, int quantity, FlashSale flashSale) {
+        public Line withSale(FlashSale sale) {
+            return new Line(productId, sku, name, sale.salePrice(), stockQuantity, productStatus, quantity, sale);
+        }
+    }
 
     List<Line> findByUser(Long userId);
     List<Line> findByUserForUpdate(Long userId);

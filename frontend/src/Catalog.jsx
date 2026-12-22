@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, ArrowUpDown, Cable, Check, ChevronLeft, ChevronRight, Headphones,
   Heart, Keyboard, LayoutGrid, Monitor, Mouse, SearchX, ShoppingCart, SlidersHorizontal, Speaker, X } from 'lucide-react'
 import { categories, categoryOf, defaults, selectProducts } from './catalog'
+import { SaleShelf, Percent } from './FlashSale'
 import Art from './Art'
 import { money } from './domain'
 import { Loading, Modal, Pager } from './ui'
@@ -79,7 +80,7 @@ function Filters({ filters, close, apply }) {
   </Modal>
 }
 
-export function Store({ catalog, page, filters, setFilters, browse, open, busy, add, favorites, toggleFavorite }) {
+export function Store({ sales, catalog, page, filters, setFilters, browse, open, busy, add, favorites, toggleFavorite }) {
   const [filterOpen, setFilterOpen] = useState(false)
   const [savedFilters, setSavedFilters] = useState(defaults)
   const saved = page === 'saved'
@@ -112,6 +113,7 @@ export function Store({ catalog, page, filters, setFilters, browse, open, busy, 
         </button>
       })}
     </div>}
+    {!saved && !query && !category && !hasFilters && !activePage && <SaleShelf sales={sales} open={open}/>}
     <section id="catalog">
       <div className="toolbar catalog-toolbar">
         <h2>{title}<span className="count">{rows.length}</span></h2>
@@ -138,13 +140,15 @@ export function Store({ catalog, page, filters, setFilters, browse, open, busy, 
       </div>}
       <div className="grid">
         {visible.map(p => <article className="card" key={p.id}>
+          {p.flashSale && <Percent sale={p.flashSale}/>}
           <Favorite product={p} favorites={favorites} toggleFavorite={toggleFavorite}/>
           <button className="picture" aria-label={'Xem ' + p.name} onClick={() => open('detail', p)}><Art sku={p.sku}/></button>
           <div className="info">
             <small>{categories[categoryOf(p)]}</small>
             <button className="name" onClick={() => open('detail', p)}>{p.name}</button>
             <div className="row spread price">
-              <div><strong>{money(p.price)}</strong>
+              <div>{p.flashSale && <del>{money(p.flashSale.originalPrice)}</del>}
+                <strong>{money(p.price)}</strong>
                 <span className={p.stockQuantity ? 'stock' : 'sold'}>{p.stockQuantity ? <><Check/>Còn hàng</> : 'Hết hàng'}</span>
               </div>
               <button className="accent" disabled={busy || !p.stockQuantity} onClick={() => add(p)}

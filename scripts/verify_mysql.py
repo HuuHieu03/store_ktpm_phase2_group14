@@ -12,7 +12,8 @@ import urllib.request
 import uuid
 
 PROJECT = Path(__file__).resolve().parents[1]
-EXPECTED_TABLES = {"users", "products", "orders", "order_items", "cart_items", "inventory_movements"}
+EXPECTED_TABLES = {"users", "products", "orders", "order_items", "cart_items", "inventory_movements",
+                   "flash_sales", "flash_sale_orders"}
 
 
 def check(condition, message):
@@ -234,12 +235,12 @@ def main():
     check(sql("SELECT COUNT(*) FROM flyway_schema_history WHERE success=0") == "0", "Failed migration found.")
     status, health = request(args.base_url, "/api/health")
     check(status == 200 and health.get("status") == "UP", "API health failed.")
-    # The mysql profile hides OpenAPI on purpose since PR #8 (springdoc off, expose-dev-tools=false), so the
-    # endpoint answers 401/403/404 there; only a server error means something is broken.
-    docs = request(args.base_url, "/v3/api-docs")[0]
-    check(docs in (200, 401, 403, 404), f"OpenAPI endpoint answered {docs}.")
-    print("PASS readiness: single_store_team, six business tables, Flyway V1/V2, API health"
-          + (" and OpenAPI." if docs == 200 else "; OpenAPI disabled by the mysql profile."))
+    # The MySQL profile disables dev tools. Anonymous requests must match DevToolsDisabledSecurityIntegrationTest.
+    check(request(args.base_url, "/v3/api-docs")[0] in (401, 403, 404), "MySQL must restrict anonymous access to API docs.")
+    status, schedule = request(args.base_url, "/api/flash-sales")
+    check(status == 200 and isinstance(schedule, dict) and schedule.get("serverTime")
+          and isinstance(schedule.get("items"), list), "Public Flash Sale schedule is unavailable.")
+    print("PASS readiness: single_store_team, Flyway, API health, restricted docs and public Flash Sale schedule.")
     if args.exercise_orders:
         exercise_orders(args.base_url)
     elif args.exercise_cart:

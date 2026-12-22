@@ -24,12 +24,13 @@ public class OrderService {
     private final InventoryStore inventory;
     private final OrderSearchStore orderSearchStore;
     private final IdempotencyStore idempotency;
+    private final FlashSaleService sales;
     private final Duration placementTimeout;
 
     public OrderService(OrderRepository orderRepository, ProductRepository productRepository,
                         UserRepository userRepository, TransactionRunner transactionRunner,
                         InventoryStore inventory, OrderSearchStore orderSearchStore,
-                        IdempotencyStore idempotency, Duration placementTimeout) {
+                        IdempotencyStore idempotency, FlashSaleService sales, Duration placementTimeout) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
@@ -37,6 +38,7 @@ public class OrderService {
         this.inventory = inventory;
         this.orderSearchStore = orderSearchStore;
         this.idempotency = idempotency;
+        this.sales = sales;
         this.placementTimeout = placementTimeout;
     }
 
@@ -51,19 +53,24 @@ public class OrderService {
      */
     public Placement place(String customerEmail, String idempotencyKey, String recipientName, String recipientPhone,
                            String shippingAddress, List<CreateLine> lines) {
+        return place(customerEmail, idempotencyKey, recipientName, recipientPhone, shippingAddress, lines, null);
+    }
+
+    public Placement place(String customerEmail, String idempotencyKey, String recipientName, String recipientPhone,
+                           String shippingAddress, List<CreateLine> lines, BigDecimal expectedTotal) {
         if (lines == null || lines.isEmpty()) throw new IllegalArgumentException("Đơn hàng phải có sản phẩm");
         if (lines.stream().anyMatch(line -> line == null || line.productId() == null || line.quantity() < 1))
             throw new IllegalArgumentException("Sản phẩm và số lượng trong đơn hàng không hợp lệ");
         Set<Long> uniqueIds = lines.stream().map(CreateLine::productId).collect(Collectors.toSet());
         if (uniqueIds.size() != lines.size()) throw new IllegalArgumentException("Không được lặp sản phẩm trong đơn hàng");
         String key = IdempotencyKeys.normalize(idempotencyKey);
-        String hash = key == null ? null : orderFingerprint(recipientName, recipientPhone, shippingAddress, lines);
+        String hash = key == null ? null : orderFingerprint(recipientName, recipientPhone, shippingAddress, lines, expectedTotal);
 
         try {
             Order order = transactionRunner.execute(placementTimeout, () -> {
                 User user = activeUser(customerEmail);
                 claimKey(user.id(), key, hash);
-                Order saved = placeLocked(user, recipientName, recipientPhone, shippingAddress, lines);
+                Order saved = placeLocked(user, recipientName, recipientPhone, shippingAddress, lines, expectedTotal);
                 attachKey(user.id(), key, saved.id());
                 return saved;
             });
@@ -101,19 +108,23 @@ public class OrderService {
     }
 
     private static String orderFingerprint(String recipientName, String recipientPhone, String shippingAddress,
-                                           List<CreateLine> lines) {
+                                           List<CreateLine> lines, BigDecimal expectedTotal) {
         String items = lines.stream().sorted(Comparator.comparing(CreateLine::productId))
                 .map(line -> line.productId() + "x" + line.quantity()).collect(Collectors.joining(","));
-        return IdempotencyKeys.fingerprint("ORDER", recipientName, recipientPhone, shippingAddress, items);
+        return IdempotencyKeys.fingerprint("ORDER", recipientName, recipientPhone, shippingAddress,
+                items + quoteSuffix(expectedTotal));
+    }
+
+    static String quoteSuffix(BigDecimal total) {
+        return total == null ? "" : "|total=" + total.stripTrailingZeros().toPlainString();
     }
 
     private Order placeLocked(User user, String recipientName, String recipientPhone, String shippingAddress,
-                              List<CreateLine> lines) {
+                              List<CreateLine> lines, BigDecimal expectedTotal) {
         List<Long> ids = lines.stream().map(CreateLine::productId).distinct().sorted().toList();
         // Plain read: the stock check here is only a fast fail, decreaseStock below is the real guard.
         Map<Long, Product> products = productRepository.findAllByIds(ids).stream()
                 .collect(Collectors.toMap(Product::id, Function.identity()));
-        List<OrderItem> items = new ArrayList<>();
 
         for (CreateLine line : lines) {
             if (line.quantity() <= 0) throw new IllegalArgumentException("Số lượng phải lớn hơn 0");
@@ -124,13 +135,8 @@ public class OrderService {
             if (product.stockQuantity() < line.quantity()) {
                 throw new BusinessConflictException("Không đủ tồn kho cho sản phẩm: " + product.name());
             }
-            items.add(new OrderItem(null, product.id(), product.name(), product.price(),
-                    line.quantity(), product.price().multiply(BigDecimal.valueOf(line.quantity()))));
         }
 
-        BigDecimal total = items.stream().map(OrderItem::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (total.compareTo(new BigDecimal("9999999999999.99")) > 0)
-            throw new BusinessConflictException("Tổng tiền vượt giới hạn đơn hàng");
         // Decrease stock BEFORE inserting order_items. On InnoDB the order_items -> products foreign key
         // check takes a shared lock on the product row; if every buyer inserts first and then tries to
         // upgrade to the UPDATE's exclusive lock, they deadlock on a hot SKU (Kaggle run 20261122T090451Z:
@@ -143,9 +149,29 @@ public class OrderService {
                     new BusinessConflictException("Không đủ tồn kho cho sản phẩm: " + product.name()));
             stockAfter.put(product.id(), after);
         }
+
+        // Read the current price window only after taking the product locks. A competing buyer
+        // may have used the last discount while we were waiting. Conflicts roll back stock too.
+        Map<Long, FlashSale> offers = sales.current(ids, true);
+        List<OrderItem> items = new ArrayList<>();
+        for (CreateLine line : lines) {
+            Product product = products.get(line.productId());
+            FlashSale offer = offers.get(product.id());
+            BigDecimal price = offer == null ? product.price() : offer.priceFor(line.quantity());
+            items.add(new OrderItem(null, product.id(), product.name(), price, line.quantity(),
+                    price.multiply(BigDecimal.valueOf(line.quantity()))));
+        }
+        BigDecimal total = items.stream().map(OrderItem::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total.compareTo(new BigDecimal("9999999999999.99")) > 0)
+            throw new BusinessConflictException("Tổng tiền vượt giới hạn đơn hàng");
+        if (expectedTotal != null && expectedTotal.compareTo(total) != 0)
+            throw new BusinessConflictException("Giá đã thay đổi. Vui lòng xem lại tổng tiền trước khi đặt hàng.");
+
         Order saved = orderRepository.save(new Order(null, newOrderCode(), user.id(), recipientName,
                 recipientPhone, shippingAddress, OrderStatus.PENDING, null, null, null, items));
         for (CreateLine line : lines) {
+            FlashSale offer = offers.get(line.productId());
+            if (offer != null) sales.claim(offer, saved.id(), line.quantity());
             int after = stockAfter.get(line.productId());
             inventory.record(line.productId(), saved.id(), "SALE", -line.quantity(), after + line.quantity(),
                     after, saved.orderCode() + "-SALE-" + line.productId(), "Đặt hàng", user.id());
