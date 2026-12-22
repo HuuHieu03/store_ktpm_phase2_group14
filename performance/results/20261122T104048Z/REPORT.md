@@ -51,7 +51,41 @@
 - Các pha chạy tuần tự trên cùng database, dữ liệu người dùng/đơn tăng dần; đây là giới hạn của phép so sánh giữa các pha.
 - Kết quả chỉ mô tả commit và môi trường ở trên, không phải cam kết hiệu năng production.
 
+## Chi tiết theo từng API
+
+Lấy từ `*_stats.csv` của Locust.
+
+| Pha | API | Requests | Lỗi | RPS | p50 ms | p95 ms | p99 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| hotspot_10 | POST /api/orders (hotspot) | 2521 | 0 | 42.68 | 220 | 290 | 390 |
+| hotspot_50 | POST /api/orders (hotspot) | 2513 | 0 | 42.51 | 1100 | 1400 | 1500 |
+| hotspot_100 | POST /api/orders (hotspot) | 4099 | 0 | 45.95 | 2200 | 2300 | 2400 |
+| hotspot_200 | POST /api/orders (hotspot) | 4141 | 0 | 46.43 | 4300 | 4500 | 4500 |
+| oversell_100 | POST /api/orders (hotspot) | 30424 | 30124 | 507.92 | 110 | 160 | 430 |
+
+## Lỗi theo lý do
+
+Lấy từ `*_failures.csv`.
+
+| Pha | API | Lý do | Số lần |
+|---|---|---|---:|
+| oversell_100 | POST /api/orders (hotspot) | CatchResponseError('out_of_stock') | 30124 |
+
+## Tài nguyên theo pha
+
+Trung bình / cao nhất của mọi mẫu trong `*_resources.csv`, gồm cả lúc khởi động. CPU tiến trình tính theo % của một lõi.
+
+| Pha | `system_cpu_percent` | `api_cpu_percent` | `api_rss_mb` | `locust_cpu_percent` | `locust_rss_mb` | `mysqld_cpu_percent` | `mysqld_rss_mb` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| hotspot_10 | 42.2 / 66.0 | 105.2 / 199.9 | 649.4 / 683.6 | 14.3 / 100.0 | 57.7 / 66.5 | 26.5 / 29.5 | 416.8 / 418.2 |
+| hotspot_50 | 31.6 / 52.0 | 60.9 / 147.4 | 563.9 / 567.5 | 15.3 / 99.5 | 59.2 / 67.1 | 27.0 / 29.5 | 422.3 / 424.9 |
+| hotspot_100 | 24.9 / 35.7 | 36.4 / 78.0 | 559.8 / 567.4 | 14.9 / 99.5 | 62.5 / 69.8 | 27.0 / 29.5 | 427.6 / 429.4 |
+| hotspot_200 | 22.9 / 28.0 | 27.2 / 39.0 | 588.9 / 592.6 | 15.1 / 99.4 | 67.8 / 74.4 | 27.7 / 30.0 | 432.8 / 434.4 |
+| oversell_100 | 61.5 / 83.1 | 119.2 / 213.4 | 630.8 / 648.8 | 77.2 / 99.4 | 61.7 / 63.5 | 41.6 / 48.0 | 435.3 / 435.3 |
+
 ## Tệp minh chứng
+
+Các file dưới đây nằm trong [raw-evidence-sonha.tar.xz](../raw-evidence-sonha.tar.xz), thư mục `20261122T104048Z/`.
 
 `metadata.json`, `summary.csv`, `*_stats.csv`, `*_failures.csv`, `*_stats_history.csv`, `*_report.html`, `*_resources.csv`, `*_locust.log`, `api.log`.
 

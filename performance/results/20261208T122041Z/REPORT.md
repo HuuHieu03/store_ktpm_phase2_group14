@@ -50,7 +50,37 @@
 - Các pha chạy tuần tự trên cùng database, dữ liệu người dùng/đơn tăng dần; đây là giới hạn của phép so sánh giữa các pha.
 - Kết quả chỉ mô tả commit và môi trường ở trên, không phải cam kết hiệu năng production.
 
+## Chi tiết theo từng API
+
+Lấy từ `*_stats.csv` của Locust.
+
+| Pha | API | Requests | Lỗi | RPS | p50 ms | p95 ms | p99 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| retry_nokey_50 | POST /api/orders (first) | 1918 | 0 | 21.48 | 610 | 810 | 880 |
+| retry_nokey_50 | POST /api/orders (retry same key) | 1903 | 1903 | 21.31 | 620 | 810 | 870 |
+| retry_key_50 | POST /api/orders (first) | 3507 | 0 | 39.26 | 170 | 320 | 390 |
+| retry_key_50 | POST /api/orders (retry same key) | 3505 | 0 | 39.24 | 9 | 160 | 270 |
+
+## Lỗi theo lý do
+
+Lấy từ `*_failures.csv`.
+
+| Pha | API | Lý do | Số lần |
+|---|---|---|---:|
+| retry_nokey_50 | POST /api/orders (retry same key) | CatchResponseError('duplicate_order') | 1903 |
+
+## Tài nguyên theo pha
+
+Trung bình / cao nhất của mọi mẫu trong `*_resources.csv`, gồm cả lúc khởi động. CPU tiến trình tính theo % của một lõi.
+
+| Pha | `system_cpu_percent` | `api_cpu_percent` | `api_rss_mb` | `locust_cpu_percent` | `locust_rss_mb` | `mysqld_cpu_percent` | `mysqld_rss_mb` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| retry_nokey_50 | 38.9 / 71.9 | 93.8 / 232.9 | 572.7 / 591.0 | 14.5 / 99.9 | 61.9 / 66.6 | 25.7 / 28.5 | 417.7 / 422.5 |
+| retry_key_50 | 39.9 / 64.3 | 80.1 / 181.9 | 624.3 / 652.8 | 22.6 / 99.5 | 59.8 / 71.4 | 34.0 / 38.0 | 459.3 / 463.1 |
+
 ## Tệp minh chứng
+
+Các file dưới đây nằm trong [raw-evidence-sonha.tar.xz](../raw-evidence-sonha.tar.xz), thư mục `20261208T122041Z/`, trừ `api.log` và 2 file `*_locust.log` (chưa từng được commit).
 
 `metadata.json`, `summary.csv`, `*_stats.csv`, `*_failures.csv`, `*_stats_history.csv`, `*_report.html`, `*_resources.csv`, `*_locust.log`, `api.log`.
 

@@ -179,6 +179,13 @@ python3 scripts/verify_read_replica.py
 **Commit minh chứng:** `.gitignore` có `*.log`, nên `api.log` và `*_locust.log` phải thêm bằng
 `git add -f performance/results/<run>/*.log`; nếu không, thư mục results sẽ thiếu log.
 
+**Các lượt đo đã rút gọn (Sơn, 21/11–22/12):** mỗi thư mục chỉ còn `REPORT.md`. File gốc (CSV, log, HTML, JSON) nằm trong
+`results/raw-evidence-sonha.tar.xz`. Giải nén ra thư mục ngoài repo để đối chiếu:
+
+```bash
+mkdir -p /tmp/raw-evidence && tar -xJf performance/results/raw-evidence-sonha.tar.xz -C /tmp/raw-evidence
+```
+
 ## Giới hạn và tiêu chí nghiệm thu
 
 - API, MySQL và Locust chia sẻ CPU/RAM Kaggle, gọi localhost, không đo mạng WAN.
