@@ -31,4 +31,11 @@ class DevToolsDisabledSecurityIntegrationTest {
         mvc.perform(get("/h2-console/")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/health")).andExpect(status().isOk());
     }
+
+    @Test
+    // OBS-01, AC-13: without a management port of its own, monitoring endpoints on the app port need a login.
+    void actuatorIsLockedWhenSharingTheAppPortWithoutDevTools() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
+    }
 }

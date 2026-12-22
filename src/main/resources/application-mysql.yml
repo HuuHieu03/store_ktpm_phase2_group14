@@ -28,6 +28,11 @@ spring:
     console:
       enabled: false
 
+management:
+  server:
+    # Actuator on its own port, reached by Docker and Prometheus only; Nginx proxies the app port (OBS-01, AC-13).
+    port: ${MANAGEMENT_PORT:8081}
+
 springdoc:
   api-docs:
     enabled: false

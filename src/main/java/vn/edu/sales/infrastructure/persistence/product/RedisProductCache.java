@@ -2,6 +2,9 @@ package vn.edu.sales.infrastructure.persistence.product;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Metrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +15,7 @@ import org.springframework.stereotype.Component;
 import vn.edu.sales.application.port.out.ProductPage;
 import vn.edu.sales.domain.model.Product;
 import vn.edu.sales.infrastructure.redis.RedisCircuitBreaker;
+import vn.edu.sales.infrastructure.redis.RedisFallbackCounter;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -36,13 +40,31 @@ public class RedisProductCache implements ProductCache {
     private final Duration detailTtl;
     private final Duration pageTtl;
     private final RedisCircuitBreaker circuitBreaker;
+    private final Counter pageHits;
+    private final Counter pageMisses;
+    private final Counter detailHits;
+    private final Counter detailMisses;
+    private final Counter catalogDetailHits;
+    private final Counter catalogDetailMisses;
+    /** Redis failed or the circuit breaker skipped it, and the database answered instead (OBS-01, O-7). */
+    private final RedisFallbackCounter fallbacks;
 
     public RedisProductCache(
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             Duration detailTtl,
             Duration pageTtl) {
-        this(redis, objectMapper, detailTtl, pageTtl, new RedisCircuitBreaker());
+        this(redis, objectMapper, detailTtl, pageTtl, new RedisCircuitBreaker(), Metrics.globalRegistry);
+    }
+
+    public RedisProductCache(StringRedisTemplate redis, ObjectMapper objectMapper, Duration detailTtl,
+                             Duration pageTtl, RedisCircuitBreaker circuitBreaker) {
+        this(redis, objectMapper, detailTtl, pageTtl, circuitBreaker, Metrics.globalRegistry);
+    }
+
+    public RedisProductCache(StringRedisTemplate redis, ObjectMapper objectMapper, Duration detailTtl,
+                             Duration pageTtl, MeterRegistry registry) {
+        this(redis, objectMapper, detailTtl, pageTtl, new RedisCircuitBreaker(), registry);
     }
 
     @Autowired
@@ -51,17 +73,42 @@ public class RedisProductCache implements ProductCache {
             ObjectMapper objectMapper,
             @Value("${app.product-cache.ttl:30s}") Duration detailTtl,
             @Value("${app.product-cache.page-ttl:10s}") Duration pageTtl,
-            RedisCircuitBreaker circuitBreaker) {
+            RedisCircuitBreaker circuitBreaker,
+            MeterRegistry registry) {
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.detailTtl = detailTtl;
         this.pageTtl = pageTtl;
         this.circuitBreaker = circuitBreaker != null ? circuitBreaker : new RedisCircuitBreaker();
+        // Same names and tags as Micrometer's Caffeine binder, plus layer: one dashboard for both caches (O-6).
+        this.pageHits = gets(registry, "product.pages", "hit");
+        this.pageMisses = gets(registry, "product.pages", "miss");
+        this.detailHits = gets(registry, "product.details", "hit");
+        this.detailMisses = gets(registry, "product.details", "miss");
+        this.catalogDetailHits = gets(registry, "product.catalog_details", "hit");
+        this.catalogDetailMisses = gets(registry, "product.catalog_details", "miss");
+        this.fallbacks = new RedisFallbackCounter(registry, "product_cache");
+    }
+
+    private static Counter gets(MeterRegistry registry, String cache, String result) {
+        return Counter.builder("cache.gets")
+                .description("Cache lookups by result")
+                .tags("cache", cache, "result", result, "layer", "redis")
+                .register(registry);
+    }
+
+    /** Asks the breaker before calling Redis; when it is open the skipped call counts as a fallback. */
+    private boolean redisAllowed() {
+        if (circuitBreaker.allowRequest()) {
+            return true;
+        }
+        fallbacks.circuitOpen();
+        return false;
     }
 
     @Override
     public ProductPage getOrLoadPage(String normalizedQuery, int page, int size, Supplier<ProductPage> loader) {
-        if (!circuitBreaker.allowRequest()) {
+        if (!redisAllowed()) {
             return loader.get();
         }
         String key;
@@ -79,19 +126,24 @@ public class RedisProductCache implements ProductCache {
             circuitBreaker.recordSuccess();
         } catch (RuntimeException ex) {
             circuitBreaker.recordFailure(ex);
+            fallbacks.error();
             log.warn("Redis page cache read failed; falling back to DB", ex);
             return loader.get();
         }
 
         if (cached != null) {
             try {
-                return objectMapper.readValue(cached, ProductPage.class);
+                ProductPage hit = objectMapper.readValue(cached, ProductPage.class);
+                pageHits.increment();
+                return hit;
             } catch (JsonProcessingException ex) {
                 log.warn("Redis page cache deserialization failed; falling back to DB", ex);
+                pageMisses.increment();
                 return loader.get();
             }
         }
 
+        pageMisses.increment();
         ProductPage loaded = loader.get();
         if (key != null) {
             String serialized;
@@ -101,12 +153,13 @@ public class RedisProductCache implements ProductCache {
                 log.warn("Redis page cache serialization failed", ex);
                 return loaded;
             }
-            if (circuitBreaker.allowRequest()) {
+            if (redisAllowed()) {
                 try {
                     redis.opsForValue().set(key, serialized, pageTtl);
                     circuitBreaker.recordSuccess();
                 } catch (RuntimeException ex) {
                     circuitBreaker.recordFailure(ex);
+                    fallbacks.error();
                     log.warn("Redis page cache write failed", ex);
                 }
             }
@@ -116,7 +169,7 @@ public class RedisProductCache implements ProductCache {
 
     @Override
     public Optional<Product> getOrLoadDetail(Long id, Supplier<Optional<Product>> loader) {
-        if (!circuitBreaker.allowRequest()) {
+        if (!redisAllowed()) {
             return loader.get();
         }
         String key = DETAIL_KEY_PREFIX + id;
@@ -126,19 +179,24 @@ public class RedisProductCache implements ProductCache {
             circuitBreaker.recordSuccess();
         } catch (RuntimeException ex) {
             circuitBreaker.recordFailure(ex);
+            fallbacks.error();
             log.warn("Redis detail cache read failed for id={}; falling back to DB", id, ex);
             return loader.get();
         }
 
         if (cached != null) {
             try {
-                return Optional.of(objectMapper.readValue(cached, Product.class));
+                Optional<Product> hit = Optional.of(objectMapper.readValue(cached, Product.class));
+                detailHits.increment();
+                return hit;
             } catch (JsonProcessingException ex) {
                 log.warn("Redis detail cache deserialization failed for id={}; falling back to DB", id, ex);
+                detailMisses.increment();
                 return loader.get();
             }
         }
 
+        detailMisses.increment();
         Optional<Product> loaded = loader.get();
         if (loaded.isPresent()) {
             String serialized;
@@ -148,12 +206,13 @@ public class RedisProductCache implements ProductCache {
                 log.warn("Redis detail cache serialization failed for id={}", id, ex);
                 return loaded;
             }
-            if (circuitBreaker.allowRequest()) {
+            if (redisAllowed()) {
                 try {
                     redis.opsForValue().set(key, serialized, detailTtl);
                     circuitBreaker.recordSuccess();
                 } catch (RuntimeException ex) {
                     circuitBreaker.recordFailure(ex);
+                    fallbacks.error();
                     log.warn("Redis detail cache write failed for id={}", id, ex);
                 }
             }
@@ -163,7 +222,7 @@ public class RedisProductCache implements ProductCache {
 
     @Override
     public Optional<Product> getOrLoadCatalogDetail(Long id, Supplier<Optional<Product>> loader) {
-        if (!circuitBreaker.allowRequest()) {
+        if (!redisAllowed()) {
             return loader.get();
         }
         String key;
@@ -175,19 +234,24 @@ public class RedisProductCache implements ProductCache {
             circuitBreaker.recordSuccess();
         } catch (RuntimeException ex) {
             circuitBreaker.recordFailure(ex);
+            fallbacks.error();
             log.warn("Redis catalog detail cache read failed for id={}; falling back to DB", id, ex);
             return loader.get();
         }
 
         if (cached != null) {
             try {
-                return Optional.of(objectMapper.readValue(cached, Product.class));
+                Optional<Product> hit = Optional.of(objectMapper.readValue(cached, Product.class));
+                catalogDetailHits.increment();
+                return hit;
             } catch (JsonProcessingException ex) {
                 log.warn("Redis catalog detail cache deserialization failed for id={}; falling back to DB", id, ex);
+                catalogDetailMisses.increment();
                 return loader.get();
             }
         }
 
+        catalogDetailMisses.increment();
         Optional<Product> loaded = loader.get();
         if (loaded.isPresent()) {
             String serialized;
@@ -197,12 +261,13 @@ public class RedisProductCache implements ProductCache {
                 log.warn("Redis catalog detail cache serialization failed for id={}", id, ex);
                 return loaded;
             }
-            if (circuitBreaker.allowRequest()) {
+            if (redisAllowed()) {
                 try {
                     redis.opsForValue().set(key, serialized, detailTtl);
                     circuitBreaker.recordSuccess();
                 } catch (RuntimeException ex) {
                     circuitBreaker.recordFailure(ex);
+                    fallbacks.error();
                     log.warn("Redis catalog detail cache write failed for id={}", id, ex);
                 }
             }
@@ -212,7 +277,7 @@ public class RedisProductCache implements ProductCache {
 
     @Override
     public void invalidatePages() {
-        if (!circuitBreaker.allowRequest()) {
+        if (!redisAllowed()) {
             return;
         }
         try {
@@ -220,13 +285,14 @@ public class RedisProductCache implements ProductCache {
             circuitBreaker.recordSuccess();
         } catch (RuntimeException ex) {
             circuitBreaker.recordFailure(ex);
+            fallbacks.error();
             log.warn("Redis page cache invalidation failed", ex);
         }
     }
 
     @Override
     public void invalidateDetail(Long productId) {
-        if (productId == null || !circuitBreaker.allowRequest()) {
+        if (productId == null || !redisAllowed()) {
             return;
         }
         try {
@@ -234,9 +300,10 @@ public class RedisProductCache implements ProductCache {
             circuitBreaker.recordSuccess();
         } catch (RuntimeException ex) {
             circuitBreaker.recordFailure(ex);
+            fallbacks.error();
             log.warn("Redis detail cache invalidation failed for id={}", productId, ex);
         }
-        if (!circuitBreaker.allowRequest()) {
+        if (!redisAllowed()) {
             return;
         }
         try {
@@ -244,6 +311,7 @@ public class RedisProductCache implements ProductCache {
             circuitBreaker.recordSuccess();
         } catch (RuntimeException ex) {
             circuitBreaker.recordFailure(ex);
+            fallbacks.error();
             log.warn("Redis catalog detail cache invalidation failed for id={}", productId, ex);
         }
     }

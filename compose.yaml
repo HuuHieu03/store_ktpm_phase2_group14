@@ -21,8 +21,9 @@ x-api-common: &api-common
       condition: service_healthy
     redis:
       condition: service_healthy
+  # Readiness on the management port (OBS-01): answered from the background database check, so it costs no query.
   healthcheck:
-    test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null"]
+    test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8081/actuator/health/readiness >/dev/null"]
     interval: 10s
     timeout: 5s
     retries: 12

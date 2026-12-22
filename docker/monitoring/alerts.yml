@@ -1,0 +1,46 @@
+# OBS-01 alert rules (plan section 3.5). Alerts are shown on the Prometheus Alerts page and in Grafana; nothing
+# is sent anywhere (no Alertmanager). Worst case from fault to "firing", with scrape and evaluation every 5 s, is
+# written next to each rule; the spec asks for at most 30 s (AC-9).
+groups:
+  - name: obs-01-level-1
+    rules:
+      # C-1, about 23 s: a backend that is down or frozen (docker pause) stops answering the scrape.
+      - alert: BackendDown
+        expr: up{job="api"} == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend {{ $labels.instance }} does not answer the metrics scrape"
+
+      # C-2, about 22 s: the background database check failed (probe 5 s + 2 s timeout), readiness is DOWN.
+      - alert: BackendNotReady
+        expr: store_readiness{job="api"} == 0
+        for: 5s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend {{ $labels.backend }} is not ready: the database cannot be reached"
+
+      # C-3: more than 1% of the requests of a backend end in 5xx over the last minute. Counted from
+      # store_api_errors_total, whose 5xx codes exist at 0 from startup: a series born with its first error (like
+      # http_server_requests with status="500") loses that first burst in rate() and fired after 35 s.
+      - alert: High5xxRate
+        expr: |
+          sum by (backend) (rate(store_api_errors_total{job="api",status=~"5.."}[1m]))
+            / sum by (backend) (rate(http_server_requests_seconds_count{job="api"}[1m])) > 0.01
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.backend }}: {{ $value | humanizePercentage }} of requests end in 5xx"
+
+      # C-4: Redis failed while storing or checking a revoked token. The check fails open, so a token revoked by
+      # logout may be accepted again while this fires.
+      - alert: TokenRevocationFallback
+        expr: increase(store_redis_fallback_total{job="api",component="token_revocation"}[1m]) > 0
+        for: 0s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.backend }}: token revocation is running without Redis (logout may not hold)"

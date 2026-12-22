@@ -175,6 +175,31 @@ Workbench: Standard TCP/IP, host `127.0.0.1`, port `3309`, username/password the
 `MYSQL_USER`/`MYSQL_PASSWORD`, schema `single_store_team`. Không phải MySQL Windows
 cổng `3306`; mật khẩu database cũng không phải mật khẩu đăng nhập API.
 
+### Giám sát (OBS-01)
+
+Thêm `GRAFANA_ADMIN_PASSWORD` vào `.env`, rồi bật kèm Prometheus và Grafana:
+
+```bash
+docker compose -f compose.yaml -f compose.monitoring.yaml up --build -d --wait
+```
+
+- Grafana [127.0.0.1:3000](http://127.0.0.1:3000) (`admin` / `GRAFANA_ADMIN_PASSWORD`): dashboard
+  "Store: giám sát hệ thống" có sẵn, các panel O-1..O-9 (độ trễ và lỗi từng API, pool DB, CPU/heap,
+  bulkhead, cache, Redis dự phòng, đặt hàng, job), lọc theo BE.
+- Prometheus [127.0.0.1:9090/alerts](http://127.0.0.1:9090/alerts): 4 cảnh báo C-1..C-4 (BE mất liên lạc,
+  BE chưa sẵn sàng, 5xx > 1%, thu hồi token chạy không có Redis).
+- Mỗi BE có `/actuator/health/liveness`, `/actuator/health/readiness` và `/actuator/prometheus` trên cổng
+  quản trị `8081` bên trong mạng Docker; Nginx không chuyển `/actuator` ra ngoài (trả 404).
+- Mọi response có header `X-Request-Id`; body lỗi có `requestId` cùng giá trị. Tra một request lỗi:
+
+  ```bash
+  docker compose logs --no-log-prefix nginx api-1 api-2 | grep -F <requestId>
+  ```
+
+  Dòng Nginx cho biết BE nào xử lý (`upstream=`) và mất bao lâu (`urt=`); dòng BE có `[api-N,<requestId>]`.
+- Kiểm toàn bộ bằng gây lỗi thật (dừng MySQL/Redis, pause BE): `python3 scripts/verify_observability.py --all`,
+  kết quả ở `performance/results/<thời điểm>_obs/summary.json`.
+
 ## 8. Dùng thử tính năng và xem đặc tả API
 
 - File chuẩn OpenAPI: [docs/openapi.json](docs/openapi.json), có request/response,

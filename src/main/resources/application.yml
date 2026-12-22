@@ -33,8 +33,54 @@ spring:
       enabled: true
       path: /h2-console
 
+logging:
+  pattern:
+    # Every line names the backend; lines written while serving a request also carry its lookup id (OBS-01).
+    correlation: "[${app.instance-id},%X{requestId:-}] "
+
 server:
   port: ${SERVER_PORT:18080}
+  tomcat:
+    # Exposes busy/max request threads as metrics (OBS-01, O-4).
+    mbeanregistry:
+      enabled: true
+
+# Monitoring (spec OBS-01). Only health and prometheus are exposed. The mysql profile moves them to their own
+# port (MANAGEMENT_PORT, 8081) that Nginx never routes; with H2 they share the app port, like the other dev tools.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness
+      probes:
+        enabled: true
+  health:
+    # Health never queries the database or Redis when asked. Readiness follows a background database check
+    # (DatabaseReadinessProbe); Redis is left out on purpose, the app keeps working without it (BR-OBS-2).
+    db:
+      enabled: false
+    redis:
+      enabled: false
+  metrics:
+    enable:
+      # false turns every meter off: the "off" runs of the monitoring cost measurement (AC-14).
+      all: ${APP_METRICS_ENABLED:true}
+    tags:
+      backend: ${app.instance-id}
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true
+      minimum-expected-value:
+        "[http.server.requests]": 5ms
+      maximum-expected-value:
+        "[http.server.requests]": 10s
+  observations:
+    enable:
+      # One timer per Spring Security filter is noise and costs CPU on every request.
+      "[spring.security]": false
 
 app:
   jwt:
@@ -86,6 +132,11 @@ app:
     connect-timeout: ${READ_REPLICA_CONNECT_TIMEOUT:250ms}
     pool-size: ${READ_REPLICA_POOL_SIZE:10}
   instance-id: ${INSTANCE_ID:local}
+  health:
+    # Readiness follows a background database check (OBS-01): one SELECT 1 per interval on a pool of its own,
+    # given up after the timeout. Asking /actuator/health/readiness never touches the database.
+    db-probe-interval: ${DB_PROBE_INTERVAL:5s}
+    db-probe-timeout: ${DB_PROBE_TIMEOUT:2s}
 
 springdoc:
   swagger-ui:

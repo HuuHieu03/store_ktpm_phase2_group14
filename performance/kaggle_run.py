@@ -24,6 +24,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+import obs_metrics
+import obs_report
 from report import build_report
 
 
@@ -63,6 +65,20 @@ RETRY_PHASES = (
     ("retry_key_50", 50, 90),
 )
 RETRY_FIRST_NAME = "POST /api/orders (first)"
+# OBS-01 / AC-14: cost of monitoring. Off and on alternate in one session (ABAB) so drift between Kaggle machines
+# does not enter the comparison; the API restarts before each phase with APP_METRICS_ENABLED from the phase name.
+OBS_PHASES = (
+    ("obs_off_1", 200, 90),
+    ("obs_on_1", 200, 90),
+    ("obs_off_2", 200, 90),
+    ("obs_on_2", 200, 90),
+)
+OBS_HOTSPOT_PHASES = (
+    ("obshot_off_1", 100, 60),
+    ("obshot_on_1", 100, 60),
+    ("obshot_off_2", 100, 60),
+    ("obshot_on_2", 100, 60),
+)
 # L9: MySQL master–slave. A second mysqld (the replica) runs in the same session on REPLICA_PORT.
 REPLICATION_PHASES = (
     ("repl_mixed_100", 100, 90),     # mixed 60/15/10/10/5 workload: replication lag + checksums
@@ -94,14 +110,17 @@ SCENARIOS = {
     "hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": HOTSPOT_PHASES},
     "soak": {"locustfile": "performance/locustfile.py", "phases": SOAK_PHASES},
     "retry": {"locustfile": "performance/locustfile_retry.py", "phases": RETRY_PHASES},
+    "obs": {"locustfile": "performance/locustfile.py", "phases": OBS_PHASES},
+    "obs_hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": OBS_HOTSPOT_PHASES},
     # Runs through run_replication(), not run_phases(): several locustfiles plus backup and failover steps.
     "replication": {"locustfile": "performance/locustfile.py", "phases": REPLICATION_PHASES},
     # Runs through run_read_replica(): restarts the API to switch the read replica off and on.
     "read_replica": {"locustfile": "performance/locustfile.py",
                      "phases": tuple(phase[:3] for phase in READ_REPLICA_PHASES)},
 }
+OBS_SCENARIOS = ("obs", "obs_hotspot")
 # Scenarios where every user buys one shared SKU, so stock integrity can be checked per phase.
-SHARED_SKU_SCENARIOS = ("hotspot", "retry")
+SHARED_SKU_SCENARIOS = ("hotspot", "retry", "obs_hotspot")
 INNODB_STATUS = ("Innodb_row_lock_waits", "Innodb_row_lock_time", "Innodb_row_lock_time_max")
 INNODB_METRICS = ("lock_deadlocks", "lock_timeouts")
 
@@ -240,6 +259,13 @@ def start_api(run_dir, database_password):
         stop_process(process)
         api_log.close()
         raise
+
+
+def restart_api(run_dir, api, relaunch, log_name, extra_env):
+    """Stops the running API and starts the same build again with extra environment (OBS-01 off/on phases)."""
+    stop_process(api["process"])
+    api["log"].close()
+    api["process"], api["log"] = launch_api(run_dir, relaunch["jar"], {**relaunch["env"], **extra_env}, log_name)
 
 
 def memory_gb():
@@ -450,7 +476,7 @@ def start_sampler(run_dir, phase, pids, metadata):
     return sampler
 
 
-def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scenario):
+def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, scenario):
     admin_token = api_post("/api/auth/login", {
         "email": admin_email, "password": admin_password,
     })["accessToken"]
@@ -464,10 +490,16 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
     for index, (phase, users, seconds) in enumerate(SCENARIOS[scenario]["phases"]):
         if only_smoke and index > 0:
             break
-        if api_process.poll() is not None:
+        if api["process"].poll() is not None:
             metadata["stopped_reason"] = f"API process crashed before phase {phase}"
             (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
             break
+        metrics_on = obs_metrics.phase_metrics_on(phase) if scenario in OBS_SCENARIOS else None
+        if metrics_on is not None:
+            print(f"Restarting API for {phase} with APP_METRICS_ENABLED={str(metrics_on).lower()}", flush=True)
+            restart_api(run_dir, api, relaunch, f"api_{phase}.log",
+                        {"APP_METRICS_ENABLED": str(metrics_on).lower()})
+        scrape = metrics_on or os.environ.get("LOAD_SCRAPE_METRICS") == "1"
         hot_product_id = None
         initial_stock = HOT_STOCK.get(phase, DEFAULT_HOT_STOCK)
         try:
@@ -488,6 +520,7 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
         print(f"Starting {phase}: {users} users for {seconds}s (spawn {spawn_rate}/s)", flush=True)
         innodb_before = innodb_counters()
         fixture_path = None
+        scrape_stats = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json",
                                              prefix="single-store-load-fixtures-", delete=False) as fixture_file:
@@ -498,8 +531,11 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
                 env["LOAD_SEND_IDEMPOTENCY_KEY"] = "0" if "nokey" in phase else "1"
             with (run_dir / f"{phase}_locust.log").open("w", encoding="utf-8") as log:
                 locust = subprocess.Popen(command, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT)
-                sampler = start_sampler(run_dir, phase, {"api": api_process.pid, "locust": locust.pid},
+                sampler = start_sampler(run_dir, phase, {"api": api["process"].pid, "locust": locust.pid},
                                         metadata)
+                scraper = obs_metrics.MetricsScraper(run_dir / f"{phase}_metrics.csv") if scrape else None
+                if scraper is not None:
+                    scraper.start()
                 try:
                     returncode = locust.wait(timeout=seconds + 120)
                 except subprocess.TimeoutExpired:
@@ -509,10 +545,15 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api_process, scen
                 finally:
                     if sampler is not None:
                         sampler.stop()
+                    scrape_stats = scraper.stop() if scraper is not None else None
         finally:
             if fixture_path is not None:
                 fixture_path.unlink(missing_ok=True)
         phase_metadata = {"users": users, "duration_seconds": seconds, "exit_code": returncode}
+        if metrics_on is not None:
+            phase_metadata["metrics_enabled"] = metrics_on
+        if scrape_stats is not None:
+            phase_metadata["metrics_scrapes"] = scrape_stats
         if hot_product_id is not None:
             settle_seconds = wait_for_orders_to_settle(hot_product_id)
             phase_metadata["hot_product_id"] = hot_product_id
@@ -1325,15 +1366,20 @@ def main():
             "phases": {},
         }
         (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-        if scenario in ("replication", "read_replica"):
-            api = {"process": process, "log": api_log}
-            try:
+        api = {"process": process, "log": api_log}
+        try:
+            if scenario in ("replication", "read_replica"):
                 runner = run_replication if scenario == "replication" else run_read_replica
                 runner(run_dir, metadata, admin_email, admin_password, api, relaunch)
-            finally:
-                process, api_log = api["process"], api["log"]
-        else:
-            run_phases(run_dir, metadata, admin_email, admin_password, process, scenario)
+            else:
+                run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, scenario)
+        finally:
+            process, api_log = api["process"], api["log"]
+        if scenario in OBS_SCENARIOS:
+            for row in obs_report.write_report(run_dir):
+                print(f"OBS pair {row['base']} #{row['index']}: p95 +{row['p95_increase_percent']}%, "
+                      f"RPS -{row['rps_decrease_percent']}%, API CPU +{row['api_cpu_increase_points']} points, "
+                      f"{'pass' if row['pass'] else 'FAIL'}", flush=True)
         print(f"Finished. Download {run_dir} (CSV, HTML, logs, REPORT.md).", flush=True)
     finally:
         stop_process(process)

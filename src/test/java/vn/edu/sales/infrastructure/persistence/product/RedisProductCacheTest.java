@@ -1,6 +1,7 @@
 package vn.edu.sales.infrastructure.persistence.product;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -39,6 +40,28 @@ class RedisProductCacheTest {
         when(redis.opsForValue()).thenReturn(values);
         objectMapper = new ObjectMapper();
         cache = new RedisProductCache(redis, objectMapper, Duration.ofSeconds(30), Duration.ofSeconds(10));
+    }
+
+    @Test
+    // OBS-01, AC-6 (O-6, O-7): hits and misses are counted per cache region, Redis failures as fallbacks.
+    void countsHitsMissesAndFallbacks() throws Exception {
+        var registry = new SimpleMeterRegistry();
+        var metered = new RedisProductCache(redis, objectMapper, Duration.ofSeconds(30), Duration.ofSeconds(10),
+                registry);
+        Product product = new Product(1L, "SKU-1", "Tea", "Green", new BigDecimal("10.00"), 5, ProductStatus.ACTIVE, 0L);
+        when(values.get("product:detail:1")).thenReturn(null, objectMapper.writeValueAsString(product));
+        when(values.get("product:detail:2")).thenThrow(new RuntimeException("Redis down"));
+
+        metered.getOrLoadDetail(1L, () -> Optional.of(product));
+        metered.getOrLoadDetail(1L, () -> Optional.of(product));
+        assertThat(metered.getOrLoadDetail(2L, Optional::empty)).isEmpty();
+
+        assertThat(registry.get("cache.gets").tags("cache", "product.details", "result", "hit", "layer", "redis")
+                .counter().count()).isEqualTo(1);
+        assertThat(registry.get("cache.gets").tags("cache", "product.details", "result", "miss", "layer", "redis")
+                .counter().count()).isEqualTo(1);
+        assertThat(registry.get("store.redis.fallback").tags("component", "product_cache", "reason", "error").counter().count())
+                .isEqualTo(1);
     }
 
     @Test
