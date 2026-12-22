@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry`.
+   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `obs` | `obs_hotspot`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -88,6 +88,14 @@ Chưa có số liệu connection pool Hikari; cần actuator/metrics (OBS-01).
 timeout rồi gửi lại; 50 user mua chung 1 SKU. Pha `retry_nokey_50` không gửi header (mốc trước cải tiến,
 giống `main`: kỳ vọng ~2 đơn/key), pha `retry_key_50` gửi header (kỳ vọng 1 đơn/key). REPORT.md có thêm
 bảng "Gửi lại cùng Idempotency-Key". Từ CONC-03, `stress` và `hotspot` cũng gửi một key mới cho mỗi đơn.
+
+`SCENARIO = 'obs'` và `'obs_hotspot'` (OBS-01, AC-14): chi phí của phần giám sát. Bốn pha xen kẽ tắt/bật số đo
+trong cùng một phiên (ABAB: `obs_off_1`, `obs_on_1`, `obs_off_2`, `obs_on_2`; 200 user tải hỗn hợp, hoặc 100 user
+mua chung 1 SKU với `obs_hotspot`). Trước mỗi pha runner khởi động lại API với `APP_METRICS_ENABLED=false|true`
+(cùng JAR, cùng `JWT_SECRET`); pha `on` được runner hỏi `/actuator/prometheus` (cổng quản trị 8081) mỗi 5 s như
+Prometheus, ghi `{pha}_metrics.csv`. Cuối phiên runner ghi `OBS_REPORT.md`: mỗi cặp off/on so p95, RPS và CPU API
+với ngưỡng 5%. Chạy lại báo cáo: `python3 performance/obs_report.py <thư mục kết quả>`. Đặt `LOAD_SCRAPE_METRICS=1`
+để hỏi số đo ở mọi pha của kịch bản khác.
 
 **Commit minh chứng:** `.gitignore` có `*.log`, nên `api.log` và `*_locust.log` phải thêm bằng
 `git add -f performance/results/<run>/*.log`; nếu không, thư mục results sẽ thiếu log.
