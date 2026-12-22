@@ -1,0 +1,7 @@
+Method,Name,Error,Occurrences
+GET,GET /api/products/search,CatchResponseError('500'),5
+GET,GET /api/products/{id},CatchResponseError('0'),16
+POST,POST /api/orders,CatchResponseError('503'),2
+GET,GET /api/products/search,CatchResponseError('0'),53
+POST,POST /api/orders,CatchResponseError('500'),1
+POST,POST /api/orders,CatchResponseError('0'),21

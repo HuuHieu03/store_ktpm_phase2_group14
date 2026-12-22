@@ -1,0 +1,141 @@
+{
+  "started_at_utc": "2026-12-15T16:02:43.797229+00:00",
+  "environment": "Kaggle CPU Notebook",
+  "scenario": "replication",
+  "git_commit": "b300b7b1a55a614af7a07aa00991545e80a7ce60",
+  "cpu_count": 4,
+  "memory_gb": 31.35,
+  "java_version": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "mysql_version": "8.0.46-0ubuntu0.24.04.6",
+  "locust_version": "locust 2.32.1 from /usr/local/lib/python3.13/dist-packages/locust (Python 3.13.18)",
+  "phases": {
+    "repl_mixed_100": {
+      "users": 100,
+      "duration_seconds": 90,
+      "exit_code": 0,
+      "replication": {
+        "samples": 183,
+        "lag_p50_ms": 0.5,
+        "lag_p95_ms": 0.8,
+        "lag_max_ms": 2.3,
+        "note": "0 = replica holds the newest heartbeat (sent every 100 ms); sampled every 500 ms",
+        "catchup_ms": 7,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "repl_hotspot_100": {
+      "users": 100,
+      "duration_seconds": 60,
+      "exit_code": 0,
+      "replication": {
+        "samples": 124,
+        "lag_p50_ms": 0.4,
+        "lag_p95_ms": 0.8,
+        "lag_max_ms": 100.9,
+        "note": "0 = replica holds the newest heartbeat (sent every 100 ms); sampled every 500 ms",
+        "catchup_ms": 6,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      },
+      "hot_product_id": 103,
+      "integrity": {
+        "initial_stock": 1000000,
+        "sold": 2381,
+        "orders_created": 2381,
+        "stock_after": 997619,
+        "movements_sum": 997619,
+        "locust_201": 2256,
+        "settle_seconds": 6.1,
+        "ok": true
+      },
+      "integrity_replica": {
+        "initial_stock": 1000000,
+        "sold": 2381,
+        "orders_created": 2381,
+        "stock_after": 997619,
+        "movements_sum": 997619,
+        "locust_201": 2256,
+        "settle_seconds": 6.1,
+        "ok": true
+      }
+    },
+    "backup_off_30": {
+      "users": 30,
+      "duration_seconds": 60,
+      "exit_code": 0,
+      "replication": {
+        "samples": 123,
+        "lag_p50_ms": 0.4,
+        "lag_p95_ms": 0.7,
+        "lag_max_ms": 0.9,
+        "note": "0 = replica holds the newest heartbeat (sent every 100 ms); sampled every 500 ms",
+        "catchup_ms": 6,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "backup_on_30": {
+      "users": 30,
+      "duration_seconds": 60,
+      "backup": {
+        "dumps": 30,
+        "avg_seconds": 0.08,
+        "max_seconds": 0.1,
+        "bytes": 271317
+      },
+      "exit_code": 0,
+      "replication": {
+        "samples": 124,
+        "lag_p50_ms": 0.4,
+        "lag_p95_ms": 0.7,
+        "lag_max_ms": 0.9,
+        "note": "0 = replica holds the newest heartbeat (sent every 100 ms); sampled every 500 ms",
+        "catchup_ms": 6,
+        "tables_checked": 9,
+        "different_tables": [],
+        "checksums_match": true
+      }
+    },
+    "failover_30": {
+      "users": 30,
+      "duration_seconds": 120,
+      "exit_code": 1,
+      "failover": {
+        "acknowledged_before_kill": 2751,
+        "acknowledged_old_primary": 2751,
+        "acknowledged_after_kill": 4370,
+        "lost_acknowledged_orders": 0,
+        "lost_order_ids_sample": [],
+        "reused_order_ids": 0,
+        "reused_order_ids_sample": [],
+        "promote_seconds": 0.23,
+        "api_ready_seconds": 25.5,
+        "rto_seconds": 25.95,
+        "pending_at_promote": 0,
+        "apply_seconds": 0.06,
+        "relay_log_applied": true,
+        "received_but_unapplied": 0,
+        "kill_after_seconds": 40,
+        "stock_integrity": {
+          "products_checked": 100,
+          "inconsistent_products": 0,
+          "ok": true
+        },
+        "ok": true
+      }
+    }
+  },
+  "replication_smoke": false,
+  "restore": {
+    "bytes": 271391,
+    "dump_seconds": 0.07,
+    "restore_seconds": 3.64,
+    "orders": 2703,
+    "different_tables": [],
+    "checksums_match": true
+  }
+}
