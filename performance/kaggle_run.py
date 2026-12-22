@@ -79,6 +79,23 @@ OBS_HOTSPOT_PHASES = (
     ("obshot_off_2", 100, 60),
     ("obshot_on_2", 100, 60),
 )
+# INFRA-01: how long a request waits for a pool connection (Hikari connectionTimeout, ms) before it is refused.
+# Phase name: dbwait_<timeout ms>_<users>_<round>. 30000 is today's default. Rounds mirror each other so drift
+# within the session does not favour one value; the API restarts before each phase.
+DB_WAIT_PHASES = (
+    ("dbwait_30000_100_1", 100, 60),
+    ("dbwait_3000_100_1", 100, 60),
+    ("dbwait_5000_100_1", 100, 60),
+    ("dbwait_5000_100_2", 100, 60),
+    ("dbwait_3000_100_2", 100, 60),
+    ("dbwait_30000_100_2", 100, 60),
+    ("dbwait_30000_200_1", 200, 60),
+    ("dbwait_3000_200_1", 200, 60),
+    ("dbwait_5000_200_1", 200, 60),
+)
+# Rule fixed before measuring: 3 s, unless at 100 users it refuses more than 5% while 5 s refuses less than 1%.
+DB_WAIT_MAX_REFUSED_3S = 5.0
+DB_WAIT_MAX_REFUSED_5S = 1.0
 # L9: MySQL master–slave. A second mysqld (the replica) runs in the same session on REPLICA_PORT.
 REPLICATION_PHASES = (
     ("repl_mixed_100", 100, 90),     # mixed 60/15/10/10/5 workload: replication lag + checksums
@@ -112,6 +129,7 @@ SCENARIOS = {
     "retry": {"locustfile": "performance/locustfile_retry.py", "phases": RETRY_PHASES},
     "obs": {"locustfile": "performance/locustfile.py", "phases": OBS_PHASES},
     "obs_hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": OBS_HOTSPOT_PHASES},
+    "db_wait": {"locustfile": "performance/locustfile_hotspot.py", "phases": DB_WAIT_PHASES},
     # Runs through run_replication(), not run_phases(): several locustfiles plus backup and failover steps.
     "replication": {"locustfile": "performance/locustfile.py", "phases": REPLICATION_PHASES},
     # Runs through run_read_replica(): restarts the API to switch the read replica off and on.
@@ -120,7 +138,7 @@ SCENARIOS = {
 }
 OBS_SCENARIOS = ("obs", "obs_hotspot")
 # Scenarios where every user buys one shared SKU, so stock integrity can be checked per phase.
-SHARED_SKU_SCENARIOS = ("hotspot", "retry", "obs_hotspot")
+SHARED_SKU_SCENARIOS = ("hotspot", "retry", "obs_hotspot", "db_wait")
 INNODB_STATUS = ("Innodb_row_lock_waits", "Innodb_row_lock_time", "Innodb_row_lock_time_max")
 INNODB_METRICS = ("lock_deadlocks", "lock_timeouts")
 
@@ -262,7 +280,7 @@ def start_api(run_dir, database_password):
 
 
 def restart_api(run_dir, api, relaunch, log_name, extra_env):
-    """Stops the running API and starts the same build again with extra environment (OBS-01 off/on phases)."""
+    """Stops the running API and starts the same build again with extra environment (obs and db_wait phases)."""
     stop_process(api["process"])
     api["log"].close()
     api["process"], api["log"] = launch_api(run_dir, relaunch["jar"], {**relaunch["env"], **extra_env}, log_name)
@@ -358,6 +376,55 @@ def locust_successes(run_dir, phase, name=None):
         if row is None:
             return 0
     return int(float(row["Request Count"])) - int(float(row["Failure Count"]))
+
+
+def db_wait_timeout_ms(phase):
+    """Hikari connectionTimeout of a `dbwait_<ms>_<users>_<round>` phase."""
+    return int(phase.split("_")[1])
+
+
+def db_wait_result(run_dir, phase, orders_created, seconds):
+    """What one connectionTimeout cost: refused orders (503 SERVICE_BUSY), any other failure, orders per second."""
+    refused = other = 0
+    with (run_dir / f"{phase}_failures.csv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if "server_error 503 SERVICE_BUSY" in row["Error"]:
+                refused += int(row["Occurrences"])
+            else:
+                other += int(row["Occurrences"])
+    total = locust_successes(run_dir, phase) + refused + other
+    return {"connection_timeout_ms": db_wait_timeout_ms(phase), "requests": total, "refused_503": refused,
+            "refused_percent": round(100.0 * refused / total, 2) if total else None, "other_failures": other,
+            "orders_per_second": round(orders_created / seconds, 1)}
+
+
+def db_wait_report(run_dir, phases):
+    """Writes DB_WAIT_REPORT.md from the phase metadata and returns the chosen timeout in ms (None: not enough data)."""
+    lines = ["# Chờ kết nối DB bao lâu thì báo lỗi (INFRA-01)", "",
+             "Mọi user mua chung 1 SKU, không nghỉ. 30000 ms là mặc định hiện tại.", "",
+             "| Pha | Chờ tối đa (ms) | User | Request | 503 | 503 (%) | Lỗi khác | Đơn/giây | Kho đúng |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+    refused = {}
+    for phase, item in phases.items():
+        result = item.get("db_wait")
+        if result is None:
+            continue
+        lines.append(f"| `{phase}` | {result['connection_timeout_ms']} | {item['users']} | {result['requests']} | "
+                     f"{result['refused_503']} | {result['refused_percent']} | {result['other_failures']} | "
+                     f"{result['orders_per_second']} | {'có' if item['integrity']['ok'] else '**KHÔNG**'} |")
+        if item["users"] == 100 and result["refused_percent"] is not None:
+            refused.setdefault(result["connection_timeout_ms"], []).append(result["refused_percent"])
+    mean = {timeout: sum(values) / len(values) for timeout, values in refused.items()}
+    chosen = None
+    if 3000 in mean and 5000 in mean:
+        prefer_5s = mean[3000] > DB_WAIT_MAX_REFUSED_3S and mean[5000] < DB_WAIT_MAX_REFUSED_5S
+        chosen = 5000 if prefer_5s else 3000
+        lines += ["", f"100 user, trung bình các lượt: 3000 ms từ chối {mean[3000]:.2f}%, "
+                      f"5000 ms từ chối {mean[5000]:.2f}%.",
+                  f"Quy tắc chốt trước khi đo: chọn 3000 ms, trừ khi nó từ chối > {DB_WAIT_MAX_REFUSED_3S:g}% và "
+                  f"5000 ms từ chối < {DB_WAIT_MAX_REFUSED_5S:g}%. Kết quả: **{chosen} ms**."]
+    (run_dir / "DB_WAIT_REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return chosen
 
 
 def wait_for_orders_to_settle(product_id, stable_polls=3, timeout=120):
@@ -499,7 +566,11 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
             print(f"Restarting API for {phase} with APP_METRICS_ENABLED={str(metrics_on).lower()}", flush=True)
             restart_api(run_dir, api, relaunch, f"api_{phase}.log",
                         {"APP_METRICS_ENABLED": str(metrics_on).lower()})
-        scrape = metrics_on or os.environ.get("LOAD_SCRAPE_METRICS") == "1"
+        if scenario == "db_wait":
+            print(f"Restarting API for {phase} with connectionTimeout={db_wait_timeout_ms(phase)} ms", flush=True)
+            restart_api(run_dir, api, relaunch, f"api_{phase}.log",
+                        {"SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT": str(db_wait_timeout_ms(phase))})
+        scrape = metrics_on or scenario == "db_wait" or os.environ.get("LOAD_SCRAPE_METRICS") == "1"
         hot_product_id = None
         initial_stock = HOT_STOCK.get(phase, DEFAULT_HOT_STOCK)
         try:
@@ -559,6 +630,9 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
             phase_metadata["hot_product_id"] = hot_product_id
             phase_metadata["integrity"] = hot_product_integrity(
                 hot_product_id, initial_stock, locust_successes(run_dir, phase), settle_seconds)
+            if scenario == "db_wait":
+                phase_metadata["db_wait"] = db_wait_result(
+                    run_dir, phase, phase_metadata["integrity"]["orders_created"], seconds)
             if scenario == "retry":
                 phase_metadata["idempotency"] = retry_integrity(
                     phase_metadata["integrity"], locust_successes(run_dir, phase, RETRY_FIRST_NAME), users)
@@ -1380,6 +1454,9 @@ def main():
                 print(f"OBS pair {row['base']} #{row['index']}: p95 +{row['p95_increase_percent']}%, "
                       f"RPS -{row['rps_decrease_percent']}%, API CPU +{row['api_cpu_increase_points']} points, "
                       f"{'pass' if row['pass'] else 'FAIL'}", flush=True)
+        if scenario == "db_wait":
+            print(f"Chosen connectionTimeout: {db_wait_report(run_dir, metadata['phases'])} ms", flush=True)
+            print((run_dir / "DB_WAIT_REPORT.md").read_text(encoding="utf-8"), flush=True)
         print(f"Finished. Download {run_dir} (CSV, HTML, logs, REPORT.md).", flush=True)
     finally:
         stop_process(process)

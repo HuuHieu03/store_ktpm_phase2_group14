@@ -2,11 +2,16 @@
 
 import csv
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from performance.report import build_report
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # kaggle_run imports `report` as a sibling
+
+from performance.kaggle_run import (DB_WAIT_PHASES, SCENARIOS, db_wait_report, db_wait_result,  # noqa: E402
+                                    db_wait_timeout_ms)
+from performance.report import build_report  # noqa: E402
 
 
 class ReportTest(unittest.TestCase):
@@ -203,6 +208,59 @@ class ReportTest(unittest.TestCase):
                 "phases": {"smoke": {"users": 5, "duration_seconds": 60}}}), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "without its Locust CSV"):
                 build_report(run_dir)
+
+
+class DbWaitTest(unittest.TestCase):
+    """INFRA-01: comparing how long a request may wait for a pool connection."""
+
+    @staticmethod
+    def write_phase(run_dir, phase, requests, failures):
+        with (run_dir / f"{phase}_stats.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["Type", "Name", "Request Count", "Failure Count"])
+            writer.writerow(["", "Aggregated", requests, sum(failures.values())])
+        with (run_dir / f"{phase}_failures.csv").open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["Method", "Name", "Error", "Occurrences"])
+            for error, count in failures.items():
+                writer.writerow(["POST", "POST /api/orders (hotspot)", f"CatchResponseError('{error}')", count])
+
+    def report(self, refused_percent):
+        """Report of a run whose 100-user phases refused the given percentages, keyed by timeout."""
+        phases = {f"dbwait_{timeout}_100_1": {
+            "users": 100, "integrity": {"ok": True},
+            "db_wait": {"connection_timeout_ms": timeout, "requests": 1000, "refused_503": 0,
+                        "refused_percent": percent, "other_failures": 0, "orders_per_second": 45.0},
+        } for timeout, percent in refused_percent.items()}
+        with tempfile.TemporaryDirectory() as directory:
+            chosen = db_wait_report(Path(directory), phases)
+            return chosen, (Path(directory) / "DB_WAIT_REPORT.md").read_text(encoding="utf-8")
+
+    def test_phases_cover_every_timeout_evenly(self):
+        self.assertEqual(DB_WAIT_PHASES, SCENARIOS["db_wait"]["phases"])
+        runs = [(db_wait_timeout_ms(phase), users) for phase, users, _ in DB_WAIT_PHASES]
+        for timeout in (30000, 3000, 5000):
+            self.assertEqual(2, runs.count((timeout, 100)))
+            self.assertEqual(1, runs.count((timeout, 200)))
+        for phase, users, _ in DB_WAIT_PHASES:
+            self.assertEqual(str(users), phase.split("_")[2])
+
+    def test_separates_refused_orders_from_other_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            self.write_phase(run_dir, "dbwait_3000_100_1", 1000,
+                             {"server_error 503 SERVICE_BUSY": 40, "server_error 500 DATABASE_ERROR": 2})
+            result = db_wait_result(run_dir, "dbwait_3000_100_1", orders_created=960, seconds=60)
+        self.assertEqual({"connection_timeout_ms": 3000, "requests": 1000, "refused_503": 40,
+                          "refused_percent": 4.0, "other_failures": 2, "orders_per_second": 16.0}, result)
+
+    def test_choice_follows_the_rule_fixed_before_measuring(self):
+        self.assertEqual(3000, self.report({30000: 0.0, 3000: 5.0, 5000: 0.0})[0])
+        self.assertEqual(5000, self.report({30000: 0.0, 3000: 5.1, 5000: 0.9})[0])
+        self.assertEqual(3000, self.report({30000: 0.0, 3000: 20.0, 5000: 1.0})[0])
+        chosen, text = self.report({30000: 0.0})
+        self.assertIsNone(chosen)
+        self.assertNotIn("Quy tắc", text)
 
 
 if __name__ == "__main__":

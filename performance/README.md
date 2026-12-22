@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot`.
+   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot` | `db_wait`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -96,6 +96,12 @@ mua chung 1 SKU với `obs_hotspot`). Trước mỗi pha runner khởi động l
 Prometheus, ghi `{pha}_metrics.csv`. Cuối phiên runner ghi `OBS_REPORT.md`: mỗi cặp off/on so p95, RPS và CPU API
 với ngưỡng 5%. Chạy lại báo cáo: `python3 performance/obs_report.py <thư mục kết quả>`. Đặt `LOAD_SCRAPE_METRICS=1`
 để hỏi số đo ở mọi pha của kịch bản khác.
+
+`SCENARIO = 'db_wait'` (INFRA-01): request nên chờ mượn kết nối DB bao lâu trước khi bị từ chối. So Hikari
+`connectionTimeout` 30 s (mặc định hiện tại), 3 s và 5 s khi mọi user mua chung 1 SKU: 100 user hai lượt đối xứng,
+200 user một lượt, mỗi pha 60 s. Trước mỗi pha runner khởi động lại API với biến môi trường
+`SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT`, không đổi code. Cuối phiên runner ghi `DB_WAIT_REPORT.md`: tỉ lệ 503,
+đơn/giây, kho có đúng không, và giá trị được chọn theo quy tắc chốt trước khi đo. Số đo pool nằm ở `{pha}_metrics.csv`.
 ## Kịch bản replication (L9: MySQL master–slave + backup)
 
 `SCENARIO = 'replication'`. Runner biến MySQL apt (cổng 3306) thành primary có binlog + GTID, rồi dựng thêm
