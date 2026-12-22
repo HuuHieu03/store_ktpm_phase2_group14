@@ -10,8 +10,10 @@ import { defaults, loadCatalog } from './catalog'
 import { createApi } from './api'
 import { fields } from './domain'
 import { Modal, useData, Loading } from './ui'
-import { ProductDetail, Cart } from './Store'
+import { ProductDetail, Cart, Checkout } from './Store'
 import { Store } from './Catalog.jsx'
+import { Products, ProductForm, Inventory } from './Admin'
+import { Orders, OrderDetail } from './Orders'
 
 function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem('store-token'))
@@ -116,7 +118,7 @@ function App() {
   }
   const ctx = { browse, page, filters, setFilters, catalog, favorites, toggleFavorite, api, admin, user, cart, busy, run, open, close, notify, revision, refresh, navigate, add }
   const Panel = { login: Auth, register: Auth, account: Account, detail: ProductDetail,
-    }[modal?.type]
+    checkout: Checkout, edit: ProductForm, inventory: Inventory, order: OrderDetail }[modal?.type]
   const errorBox = error && <p className="error" role="alert">{error}</p>
 
   return <>
@@ -125,9 +127,9 @@ function App() {
       {!modal && errorBox}
       {token && !user ? <><Loading result={profile}/>{profile.error &&
         <button onClick={() => clearSession('Đã xóa phiên trên tab này')}>Quay về cửa hàng</button>}</>
-
+        : page === 'orders' ? <Orders {...ctx}/>
         : page === 'cart' ? <Cart {...ctx}/>
-        : admin ? <button onClick={() => open('account')}>Tài khoản quản trị</button> : <Store {...ctx}/>}
+        : admin ? <Products {...ctx}/> : <Store {...ctx}/>}
     </main>
     {!admin && <ShopFooter {...ctx}/>}
     {Panel && (!token || user) && <Panel key={modal.type} {...ctx} item={modal.item} type={modal.type}
