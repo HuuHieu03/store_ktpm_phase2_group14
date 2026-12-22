@@ -63,6 +63,13 @@ class PauseTest(unittest.TestCase):
         self.assertEqual(1, len(v.judge_pause([READ], {"api-1": 4.0, "api-2": None})))
 
 
+class AnswerTest(unittest.TestCase):
+    def test_an_order_caught_by_the_freeze_must_be_answered_in_time(self):
+        self.assertEqual([], v.judge_answers([ORDER, sample(500, 15.1, "DATABASE_ERROR")]))
+        self.assertEqual(["1 answers took more than 20 s"],
+                         v.judge_answers([ORDER, sample(500, 25.1, "DATABASE_ERROR")]))
+
+
 class ReplayTest(unittest.TestCase):
     def test_one_order_per_key(self):
         self.assertEqual([], v.judge_replay(20, 20, 320, 320, v.START_STOCK - 320))

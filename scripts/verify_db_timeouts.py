@@ -9,11 +9,13 @@ volumes of its own, so the usual stack and its database are never touched. Every
 end, also after an error. Results: performance/results/<UTC time>_db_timeouts/REPORT.md. Steps:
 
   kill       AC-1, AC-2  MySQL killed: errors within 5 s, no 504, /api/health unaffected
-  kill_old   (no limit)  the same with the limits before INFRA-01 (30 s / none / none), for comparison
+  kill_old   (no limit)  the same with the limits before INFRA-01 (30 s / none / none,
+                         order deadline 10 s), for comparison
   pause      AC-3, AC-5  MySQL frozen under load: every answer within 20 s; both backends serve again within 30 s
-  replay     AC-4        MySQL frozen while orders are written, 20 times; resending each key gives exactly one order
-  lock       AC-8        a row lock held longer than the order deadline still gives 503 after 10 s, stock unchanged
-  migration  AC-10       a 20 s migration is not cut by the 15 s answer limit
+  replay     AC-3, AC-4  MySQL frozen while orders are written, 20 times; every answer within 20 s,
+                         resending each key gives exactly one order
+  lock       AC-8        a row lock held longer than the order deadline still gives 503 after 5 s, stock unchanged
+  migration  AC-10       a 20 s migration is not cut by the 10 s answer limit
 """
 import argparse
 import base64
@@ -39,7 +41,8 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "store-db-timeouts-check"
 PROJECT = re.compile(r"^dbtimeouts-[0-9a-f]{8}$")
 BACKENDS = ("api-1", "api-2")
-OLD_LIMITS = {"DB_POOL_WAIT_MS": "30000", "DB_CONNECT_TIMEOUT_MS": "0", "DB_SOCKET_TIMEOUT_MS": "0"}
+OLD_LIMITS = {"DB_POOL_WAIT_MS": "30000", "DB_CONNECT_TIMEOUT_MS": "0", "DB_SOCKET_TIMEOUT_MS": "0",
+              "ORDER_PLACEMENT_TIMEOUT": "10s"}
 KILL_BUDGET, PAUSE_BUDGET, HEALTH_P95_BUDGET, RECOVERY_BUDGET = 5.0, 20.0, 1.0, 30.0
 START_STOCK = 1_000_000
 STEPS = ("kill", "kill_old", "pause", "replay", "lock", "migration")
@@ -101,6 +104,16 @@ def judge_health(health):
 
 def judge_pause(samples, recovery):
     """Problems against AC-3 and AC-5. `recovery` maps each backend to seconds until it served again, or None."""
+    problems = judge_answers(samples)
+    for backend in BACKENDS:
+        seconds = recovery.get(backend)
+        if seconds is None or seconds > RECOVERY_BUDGET:
+            problems.append(f"{backend} did not serve within {RECOVERY_BUDGET:g} s of MySQL coming back")
+    return problems
+
+
+def judge_answers(samples):
+    """Problems against AC-3: a frozen MySQL still leaves every request with an answer, within the budget."""
     problems = []
     if not samples:
         problems.append("no request was sent")
@@ -110,10 +123,6 @@ def judge_pause(samples, recovery):
         problems.append(f"{len(unanswered)} requests got no answer from a backend")
     if slow:
         problems.append(f"{len(slow)} answers took more than {PAUSE_BUDGET:g} s")
-    for backend in BACKENDS:
-        seconds = recovery.get(backend)
-        if seconds is None or seconds > RECOVERY_BUDGET:
-            problems.append(f"{backend} did not serve within {RECOVERY_BUDGET:g} s of MySQL coming back")
     return problems
 
 
@@ -134,7 +143,7 @@ def render(results, commit, started):
              f"- Git commit: `{commit}`", "- Nơi chạy: Docker local, stack tạm riêng (Nginx + 2 BE + MySQL + Redis)",
              "- Lệnh: `python3 scripts/verify_db_timeouts.py`", "",
              "| Bước | Tiêu chí | Kết quả |", "|---|---|---|"]
-    criteria = {"kill": "AC-1, AC-2", "kill_old": "so sánh", "pause": "AC-3, AC-5", "replay": "AC-4", "lock": "AC-8",
+    criteria = {"kill": "AC-1, AC-2", "kill_old": "so sánh", "pause": "AC-3, AC-5", "replay": "AC-3, AC-4", "lock": "AC-8",
                 "migration": "AC-10"}
     for step in STEPS:
         if step in results:
@@ -377,7 +386,7 @@ def resend(stack, token, product_id, key, limit=40):
 
 def step_replay(stack, args):
     token, product_id = stack.customer(), stack.product()
-    keys, failed, stored, unresolved, done = 0, [], 0, 0, 0
+    keys, answers, failed, stored, unresolved, done = 0, [], [], 0, 0, 0
     for _ in range(args.rounds):
         batch = {"check-" + uuid.uuid4().hex: None for _ in range(16)}
         threads = []
@@ -398,6 +407,7 @@ def step_replay(stack, args):
         time.sleep(1)   # what MySQL had already received is finished by now
         lost = [key for key, answer in batch.items() if answer["status"] != 201]
         failed += [batch[key] for key in lost]
+        answers += batch.values()
         if lost:
             stored += int(stack.sql("SELECT COUNT(*) FROM idempotency_keys WHERE order_id IS NOT NULL AND "
                                     f"idem_key IN ({','.join(repr(key) for key in lost)})")[0])
@@ -405,7 +415,7 @@ def step_replay(stack, args):
         keys += len(batch)
         done += 1
     orders = int(stack.sql("SELECT COUNT(*) FROM orders")[0])
-    problems = judge_replay(done, args.rounds, keys, orders, stack.stock(product_id))
+    problems = judge_replay(done, args.rounds, keys, orders, stack.stock(product_id)) + judge_answers(answers)
     if unresolved:
         problems.append(f"{unresolved} keys never got their order")
     if not failed:
@@ -418,7 +428,7 @@ def step_replay(stack, args):
 def step_lock(stack, args):
     token, product_id = stack.customer(), stack.product()
     holder = threading.Thread(target=stack.sql, args=(
-        f"START TRANSACTION; SELECT id FROM products WHERE id={product_id} FOR UPDATE; DO SLEEP(18); ROLLBACK",))
+        f"START TRANSACTION; SELECT id FROM products WHERE id={product_id} FOR UPDATE; DO SLEEP(12); ROLLBACK",))
     holder.start()
     time.sleep(2)
     answer = stack.order(token, product_id)
@@ -428,8 +438,8 @@ def step_lock(stack, args):
     problems = []
     if (answer["status"], answer["code"]) != (503, "SERVICE_BUSY") or not answer["retry_after"]:
         problems.append(f"blocked order got {answer['status']} {answer['code']}")
-    if not 9 <= answer["seconds"] <= 13:
-        problems.append(f"blocked order answered after {answer['seconds']:.1f} s, expected about 10 s")
+    if not 4 <= answer["seconds"] <= 8:
+        problems.append(f"blocked order answered after {answer['seconds']:.1f} s, expected about 5 s")
     if after != START_STOCK:
         problems.append("stock changed although the order was refused")
     if again["status"] != 201:

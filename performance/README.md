@@ -104,7 +104,7 @@ với ngưỡng 5%. Chạy lại báo cáo: `python3 performance/obs_report.py <
 đơn/giây, kho có đúng không, và giá trị được chọn theo quy tắc chốt trước khi đo. Số đo pool nằm ở `{pha}_metrics.csv`.
 
 `SCENARIO = 'db_timeouts'` (INFRA-01, AC-6 và AC-7): so trước/sau khi giới hạn cả ba khoảng chờ MySQL. "Trước" là chờ
-kết nối 30 s, không giới hạn mở kết nối và chờ trả lời; "sau" là giá trị mặc định trong `application-mysql.yml`. Bốn pha
+kết nối 30 s, không giới hạn mở kết nối và chờ trả lời, hạn ghi đơn 10 s; "sau" là giá trị mặc định trong `application.yml` và `application-mysql.yml`. Bốn pha
 tải hỗn hợp 200 user và bốn pha 100 user mua chung 1 SKU, mỗi pha 60 s, thứ tự trước–sau–sau–trước. Cuối phiên runner
 ghi `DB_TIMEOUTS_REPORT.md` kèm kết luận đạt/không đạt.
 ## Kịch bản replication (L9: MySQL master–slave + backup)

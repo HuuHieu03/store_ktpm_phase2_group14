@@ -96,7 +96,7 @@ DB_WAIT_PHASES = (
 # Rule fixed before measuring: 3 s, unless at 100 users it refuses more than 5% while 5 s refuses less than 1%.
 DB_WAIT_MAX_REFUSED_3S = 5.0
 DB_WAIT_MAX_REFUSED_5S = 1.0
-# INFRA-01, AC-6 and AC-7: all three limits, before (no limits, 30 s pool wait) against after (the shipped values).
+# INFRA-01, AC-6 and AC-7: all limits, order deadline included, before (no limits, 30 s pool wait) against after (the shipped values).
 # "mix" is the mixed workload, "hot" one shared SKU. Order before/after/after/before, so drift hits both alike.
 DB_TIMEOUT_PHASES = (
     ("mix_before_1", 200, 60),
@@ -109,7 +109,7 @@ DB_TIMEOUT_PHASES = (
     ("hot_before_2", 100, 60),
 )
 DB_LIMITS_BEFORE = {"DB_POOL_WAIT_MS": "30000", "DB_CONNECT_TIMEOUT_MS": "0", "DB_SOCKET_TIMEOUT_MS": "0",
-                    "SPRING_DATASOURCE_HIKARI_VALIDATIONTIMEOUT": "5000"}
+                    "ORDER_PLACEMENT_TIMEOUT": "10s", "SPRING_DATASOURCE_HIKARI_VALIDATIONTIMEOUT": "5000"}
 DB_LIMITS_MAX_CHANGE_PERCENT = 10.0
 # L9: MySQL master–slave. A second mysqld (the replica) runs in the same session on REPLICA_PORT.
 REPLICATION_PHASES = (
@@ -485,7 +485,8 @@ def db_timeouts_report(run_dir, phases):
     """Writes DB_TIMEOUTS_REPORT.md and returns {criterion: passed}; None when its phases are missing."""
     rows = {phase: item["db_timeouts"] for phase, item in phases.items() if "db_timeouts" in item}
     lines = ["# Trước và sau khi giới hạn thời gian chờ MySQL (INFRA-01)", "",
-             "Trước: chờ kết nối 30 s, không giới hạn mở kết nối và chờ trả lời. Sau: 3 s, 2 s, 15 s.", "",
+             "Trước: chờ kết nối 30 s, không giới hạn mở kết nối và chờ trả lời, hạn ghi đơn 10 s. "
+             "Sau: 3 s, 2 s, 10 s, 5 s.", "",
              "| Pha | Request | p95 (ms) | 503 | Lỗi khác | Chờ kết nối quá hạn | Đơn/giây | Kho đúng |",
              "|---|---:|---:|---:|---:|---:|---:|---|"]
     for phase, row in rows.items():
