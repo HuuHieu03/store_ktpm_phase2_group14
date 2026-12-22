@@ -39,7 +39,7 @@ class OrderStatusServiceTest {
             }
         };
         service = new OrderStatusService(orders, products, users, transactions, inventory, history,
-                Duration.ofSeconds(10));
+                mock(FlashSaleStore.class), Duration.ofSeconds(10));
         when(users.findByEmail("admin@example.com"))
                 .thenReturn(Optional.of(new User(4L, "admin@example.com", "hash",
                         "Admin", Role.ADMIN, UserStatus.ACTIVE, null)));

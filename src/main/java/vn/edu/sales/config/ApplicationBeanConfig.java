@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import vn.edu.sales.application.port.out.*;
+import vn.edu.sales.application.services.FlashSaleService;
 import vn.edu.sales.application.services.InventoryService;
 import vn.edu.sales.application.services.ProductService;
 import vn.edu.sales.application.services.AuthService;
@@ -26,9 +27,14 @@ public class ApplicationBeanConfig {
     }
 
     @Bean
+    FlashSaleService flashSaleService(FlashSaleStore sales, ProductRepository products, TransactionRunner transactions) {
+        return new FlashSaleService(sales, products, transactions);
+    }
+
+    @Bean
     CartService cartService(CartStore carts, UserRepository users, ProductRepository products,
-                            OrderService orders, TransactionRunner transactions) {
-        return new CartService(carts, users, products, orders, transactions);
+                            OrderService orders, TransactionRunner transactions, FlashSaleService sales) {
+        return new CartService(carts, users, products, orders, transactions, sales);
     }
 
     @Bean
@@ -43,19 +49,19 @@ public class ApplicationBeanConfig {
     OrderService orderService(OrderRepository orderRepository, ProductRepository productRepository,
                               UserRepository userRepository, TransactionRunner transactionRunner,
                               InventoryStore inventoryStore, OrderSearchStore orderSearchStore,
-                              IdempotencyStore idempotencyStore,
+                              IdempotencyStore idempotencyStore, FlashSaleService sales,
                               @Value("${app.order.placement-timeout:10s}") Duration placementTimeout) {
         return new OrderService(orderRepository, productRepository, userRepository,
-                transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, placementTimeout);
+                transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, sales, placementTimeout);
     }
 
     @Bean
     OrderStatusService orderStatusService(OrderRepository orderRepository, ProductRepository productRepository,
                                           UserRepository userRepository, TransactionRunner transactionRunner,
-                                          InventoryStore inventoryStore, OrderStatusHistoryStore historyStore,
+                                          InventoryStore inventoryStore, OrderStatusHistoryStore historyStore, FlashSaleStore sales,
                                           @Value("${app.order.placement-timeout:10s}") Duration timeout) {
         return new OrderStatusService(orderRepository, productRepository, userRepository,
-                transactionRunner, inventoryStore, historyStore, timeout);
+                transactionRunner, inventoryStore, historyStore, sales, timeout);
     }
 
     @Bean

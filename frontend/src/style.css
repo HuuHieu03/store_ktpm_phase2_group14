@@ -337,6 +337,93 @@ dialog.detail { width: min(850px, 94%) }
   button.accent { padding: 7px }
   .price { flex-wrap: wrap }
 }
+/* Flash Sale */
+.sale-shelf {
+  margin: 22px 0 30px; padding: 0 16px 16px; border-radius: 22px;
+  background: linear-gradient(117deg,#b71650 0%,#d62a41 49%,#ef612c 100%); color: white;
+}
+.sale-heading, .sale-heading h2, .sale-view, .sale-percent, .sale-time {
+  display: flex; align-items: center; gap: 6px;
+}
+.sale-heading { min-height: 66px; gap: 16px; padding: 0 4px }
+.sale-heading h2 { color: white; font-size: 26px; font-weight: 800; letter-spacing: -.045em; font-style: italic }
+.sale-heading h2 svg { width: 29px; height: 29px; color: #ffe17c }
+.sale-heading > span { font-size: 13px; font-weight: 600; border-left: 1px solid #fff6; padding-left: 16px }
+.sale-heading .row { margin-left: auto; gap: 7px }
+.sale-heading button { border: 1px solid #ffffff70; border-radius: 50%; padding: 5px; color: white; background: transparent }
+.sale-rail { display: flex; overflow-x: auto; gap: 12px; scroll-snap-type: x mandatory; scrollbar-width: thin; scrollbar-color: #ffffffab transparent }
+.sale-offer { flex: 1 0 calc((100% - 24px) / 3); min-width: 0; border: 0; text-align: left; justify-content: flex-start;
+  color: var(--ink); gap: 14px; padding: 16px; border-radius: 14px; scroll-snap-align: start; white-space: normal }
+.sale-copy del { margin-left: 4px; white-space: nowrap }
+.sale-copy strong { white-space: nowrap }
+.sale-offer:hover:not(:disabled) { background: #fff9f4; color: var(--ink) }
+.sale-art { position: relative; flex: 0 0 33%; max-width: 145px }
+.sale-art .art { width: 100%; aspect-ratio: 1; mix-blend-mode: multiply }
+.sale-percent { width: fit-content; padding: 3px 8px; border-radius: 8px; gap: 2px; font-size: 12px;
+  color: white; background: #cb1e45; font-weight: 800; white-space: nowrap }
+.sale-art .sale-percent { position: absolute; top: -6px; left: -6px }
+.card > .sale-percent { position: absolute; top: 12px; left: 12px; z-index: 1; pointer-events: none }
+.sale-percent svg, .sale-time svg { width: 14px; height: 14px }
+.sale-copy { min-width: 0; display: grid; gap: 3px; flex: 1 }
+.sale-copy > .row, .sale-time, .sale-copy small { font-size: 12px; font-weight: 600 }
+.sale-copy > .row { color: #ad2142; gap: 6px }
+.sale-copy b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sale-copy strong { font-size: 19px; letter-spacing: -.04em; color: #c01d42 }
+.sale-time { display: inline-flex; font-variant-numeric: tabular-nums; gap: 4px; align-self: center; vertical-align: middle }
+.sale-copy progress { appearance: none; accent-color: #d9244e; height: 6px; width: 100%; margin-top: 6px; border: 0; border-radius: 8px; overflow: hidden }
+.sale-copy progress::-webkit-progress-bar { background: #ffe4dc }
+.sale-copy progress::-webkit-progress-value { background: linear-gradient(90deg,#f78641,#d92347); border-radius: 8px }
+.sale-view { margin-inline: 4%; padding: 12px 18px; background: #fff0ed; border-radius: 12px; color: #b71d3b }
+.sale-offer:only-child { padding-inline: 4%; gap: 4% }
+.sale-offer:only-child .sale-copy { max-width: 440px; margin-right: auto }
+.sale-offer:only-child b { font-size: 19px }
+.sale-offer:only-child strong { font-size: 24px }
+del { color: var(--muted); font-size: 13px; font-weight: 400 }
+.price del { display: block; font-size: 12px }
+.price del + strong, .sale-text, .sale-selection b { color: #bf1f45 }
+.sale-note, .sale-selection { font-size: 13px; padding: 12px; border-radius: 12px; background: #fff0ec; color: #a91a3f }
+.sale-selection .art { width: 56px; height: 56px; mix-blend-mode: multiply }
+.sale-selection b { margin-left: auto }
+.sale-admin .badge { display: inline-block; margin-bottom: 6px }
+.sale-admin small { font-size: 13px }
+@media (min-width: 1121px) {
+  .sale-heading .row { display: none }
+  .sale-shelf:has(.sale-offer:nth-child(4)) .sale-heading .row { display: flex }
+}
+@media (min-width: 761px) and (max-width: 1120px) {
+  .sale-offer { flex-basis: calc((100% - 12px) / 2) }
+  .sale-shelf:not(:has(.sale-offer:nth-child(3))) .sale-heading .row { display: none }
+}
+@media (max-width: 760px) {
+  .sale-offer { flex-basis: 100% }
+}
+@media (max-width: 900px) {
+  .topbar nav { gap: 14px }
+  .topbar nav button { gap: 5px; font-size: 13px }
+  .sale-view { display: none }
+}
+@media (max-width: 650px) {
+  .sale-shelf { padding: 0 10px 10px; margin: 16px 0 24px; border-radius: 16px }
+  .sale-heading { min-height: 54px; gap: 10px }
+  .sale-heading h2 { font-size: 20px; gap: 2px }
+  .sale-heading h2 svg { width: 22px }
+  .sale-heading > span { font-size: 11px; padding-left: 10px }
+  .sale-offer, .sale-offer:only-child { min-width: 100%; padding: 12px; gap: 10px }
+  .sale-offer:only-child b { font-size: 15px }
+  .sale-offer:only-child strong { font-size: 19px }
+  .sale-copy del { font-size: 11px }
+  .card > .sale-percent { left: 7px; top: 9px; padding: 2px 5px; font-size: 11px }
+  .sale-admin { display: grid; grid-template-columns: minmax(0,1fr) auto }
+  .sale-admin .art { display: none }
+  .sale-admin .grow { grid-column: 1 / -1 }
+  .topbar nav { justify-content: space-between; gap: 6px }
+  .topbar nav button { font-size: 12px }
+  .topbar nav button svg { width: 15px }
+}
+@media (max-width: 390px) {
+  .topbar nav button svg, .sale-heading > span { display: none }
+  .sale-admin small { font-size: 12px }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
 }

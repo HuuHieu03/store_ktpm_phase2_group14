@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Heart, Package, Search, ShoppingCart, UserRound, X, ArrowUpRight, Boxes } from 'lucide-react'
+import { Heart, Package, Search, ShoppingCart, UserRound, X, ArrowUpRight, Boxes, Zap } from 'lucide-react'
 import Art from './Art'
 import { selectProducts } from './catalog'
 import { money } from './domain'
@@ -59,6 +59,7 @@ export function ShopHeader({ admin, busy, user, count, catalog, page, navigate, 
     <Brand home={() => !busy && (admin ? navigate('home') : browse())}/>
     {admin ? <nav>
       <button disabled={busy} className={page === 'home' ? 'active' : ''} onClick={() => navigate('home')}><Boxes/>Sản phẩm & kho</button>
+      <button disabled={busy} className={page === 'sales' ? 'active' : ''} onClick={() => navigate('sales')}><Zap/>Flash Sale</button>
       <button disabled={busy} className={page === 'orders' ? 'active' : ''} onClick={() => navigate('orders')}><Package/>Quản lý đơn</button>
     </nav> : <QuickSearch products={catalog.data ?? []} query={page === 'home' ? filters.query : ''}
       search={query => browse({ query })} open={open}/>}
