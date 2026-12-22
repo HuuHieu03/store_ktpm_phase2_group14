@@ -174,6 +174,45 @@ def exercise_cart_concurrently(base_url):
     print("Demo customer/order/audit remain in MySQL; no automatic cancellation. This is not a load test.")
 
 
+def exercise_cart_put_concurrently(base_url, rounds=200):
+    """L4: two PUTs for the same new cart line at once must both succeed and leave exactly one line.
+
+    Before the fix (SELECT COUNT then INSERT/UPDATE) both requests saw no line and both inserted; the second
+    hit the primary key and answered 409 DATA_CONFLICT (199 of 200 rounds on MySQL with 2 BE)."""
+    row = sql("SELECT id FROM products WHERE status='ACTIVE' AND stock_quantity>=2 ORDER BY id LIMIT 1")
+    check(bool(row), "No active product with two units for the concurrent cart PUT check.")
+    product_id = int(row)
+    email = "l4-" + uuid.uuid4().hex + "@example.test"
+    password = "Demo@" + secrets.token_hex(16)
+    status, registered = request(base_url, "/api/auth/register", "POST", {
+        "fullName": "L4 cart customer", "email": email, "password": password})
+    check(status == 201, "L4 customer registration failed.")
+    token = registered["accessToken"]
+    failed_rounds, failures = 0, {}
+    for _ in range(rounds):
+        status, _ = request(base_url, f"/api/cart/items/{product_id}", "DELETE", token=token)
+        check(status in (200, 204), "Could not empty the cart line before a round.")
+        start = Barrier(2)
+
+        def put(quantity):
+            start.wait()
+            return request(base_url, f"/api/cart/items/{product_id}", "PUT", {"quantity": quantity}, token)[0]
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            statuses = list(executor.map(put, (1, 2)))
+        status, lines = request(base_url, "/api/cart", token=token)
+        mine = [line for line in (lines or []) if line["productId"] == product_id]
+        ok = statuses == [200, 200] and status == 200 and len(mine) == 1 and mine[0]["quantity"] in (1, 2)
+        if not ok:
+            failed_rounds += 1
+            for code in statuses:
+                if code != 200:
+                    failures[code] = failures.get(code, 0) + 1
+    check(failed_rounds == 0, f"{failed_rounds} of {rounds} rounds failed (HTTP status counts: {failures}).")
+    print(f"PASS concurrent cart PUT: {rounds}/{rounds} rounds, both requests 200 and one cart line each time.")
+    print("Demo customer and cart line remain in MySQL. This is not a load test.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://localhost:18081")
@@ -182,6 +221,9 @@ def main():
     exercises.add_argument("--exercise-cart", action="store_true", help="Creates a demo customer and checks out two units; stock decreases by two.")
     exercises.add_argument("--exercise-cart-concurrently", action="store_true",
                            help="Two checkout requests for one demo cart; persists one order and decreases stock by two.")
+    exercises.add_argument("--exercise-cart-put-concurrently", action="store_true",
+                           help="Rounds of two simultaneous PUTs for the same new cart line; both must succeed (L4).")
+    parser.add_argument("--rounds", type=int, default=200, help="Rounds for --exercise-cart-put-concurrently.")
     args = parser.parse_args()
     check(sql("SELECT DATABASE()") == "single_store_team", "Wrong database; refusing to continue.")
     tables = set(sql("SHOW TABLES").splitlines())
@@ -192,14 +234,20 @@ def main():
     check(sql("SELECT COUNT(*) FROM flyway_schema_history WHERE success=0") == "0", "Failed migration found.")
     status, health = request(args.base_url, "/api/health")
     check(status == 200 and health.get("status") == "UP", "API health failed.")
-    check(request(args.base_url, "/v3/api-docs")[0] == 200, "OpenAPI is unavailable.")
-    print("PASS readiness: single_store_team, six business tables, Flyway V1/V2, API health and OpenAPI.")
+    # The mysql profile hides OpenAPI on purpose since PR #8 (springdoc off, expose-dev-tools=false), so the
+    # endpoint answers 401/403/404 there; only a server error means something is broken.
+    docs = request(args.base_url, "/v3/api-docs")[0]
+    check(docs in (200, 401, 403, 404), f"OpenAPI endpoint answered {docs}.")
+    print("PASS readiness: single_store_team, six business tables, Flyway V1/V2, API health"
+          + (" and OpenAPI." if docs == 200 else "; OpenAPI disabled by the mysql profile."))
     if args.exercise_orders:
         exercise_orders(args.base_url)
     elif args.exercise_cart:
         exercise_cart(args.base_url)
     elif args.exercise_cart_concurrently:
         exercise_cart_concurrently(args.base_url)
+    elif args.exercise_cart_put_concurrently:
+        exercise_cart_put_concurrently(args.base_url, args.rounds)
 
 
 if __name__ == "__main__":
