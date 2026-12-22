@@ -2,9 +2,11 @@ package vn.edu.sales.api.system.order;
 
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.sales.application.port.out.CartStore;
 import vn.edu.sales.application.services.CartService;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -50,12 +53,13 @@ public class CartController {
             @RequestHeader(value = OrderController.IDEMPOTENCY_KEY, required = false) String idempotencyKey,
             @Valid @RequestBody CheckoutRequest request) {
         return OrderController.placed(service.checkout(authentication.getName(), idempotencyKey,
-                request.recipientName(), request.recipientPhone(), request.shippingAddress()));
+                request.recipientName(), request.recipientPhone(), request.shippingAddress(), request.expectedTotal()));
     }
 
     public record QuantityRequest(@NotNull @Min(1) Integer quantity) {}
 
     public record CheckoutRequest(@NotBlank @Size(max = 120) String recipientName,
                                   @NotBlank @Size(max = 30) String recipientPhone,
-                                  @NotBlank @Size(max = 500) String shippingAddress) {}
+                                  @NotBlank @Size(max = 500) String shippingAddress,
+                                  @Positive @Digits(integer = 13, fraction = 2) BigDecimal expectedTotal) {}
 }

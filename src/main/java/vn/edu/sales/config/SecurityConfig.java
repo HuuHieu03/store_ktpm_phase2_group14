@@ -66,7 +66,7 @@ public class SecurityConfig {
                     if (exposeDevTools) {
                         auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/h2-console/**").permitAll();
                     }
-                    auth.requestMatchers(HttpMethod.GET, "/api/products/**").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/products/**", "/api/flash-sales").permitAll();
                     auth.requestMatchers("/api/cart/**", "/api/cart").hasRole("CUSTOMER");
                     auth.requestMatchers("/api/orders/**").hasRole("CUSTOMER");
                     auth.requestMatchers("/api/products/**", "/api/admin/**").hasRole("ADMIN");

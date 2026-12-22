@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ShoppingBag, Trash2 } from 'lucide-react'
+import { Countdown, Percent } from './FlashSale'
+import { priceProduct, remaining } from './flash'
 import { checkoutAttempt } from './api'
 import { available, fields, money, total } from './domain'
 import { Loading, Modal, Quantity, useData } from './ui'
@@ -9,7 +11,9 @@ import Art from './Art'
 
 export function ProductDetail({ api, item, user, add, open, errorBox, ...ctx }) {
   const result = useData(api, '/products/' + item.id)
-  const p = result.data
+  const p = priceProduct(result.data, ctx.sales.offers.get(item.id))
+  const upcoming = ctx.sales.data?.filter(s => s.productId === item.id && Date.parse(s.startsAt) > ctx.sales.now)
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]
   const [quantity, change] = useState(item.quantity ?? 1)
   return <Modal {...ctx} title="Chi tiết sản phẩm" className="detail">
     {!p ? <Loading result={result}/> : <div className="detail-grid">
@@ -17,16 +21,22 @@ export function ProductDetail({ api, item, user, add, open, errorBox, ...ctx }) 
       <div className="detail-info">
         <small>{categories[categoryOf(p)]} · {p.sku}</small>
         <h2>{p.name}</h2>
-        <strong className="detail-price">{money(p.price)}</strong>
+        <div className="row wrap-row">
+          <strong className="detail-price">{money(p.price)}</strong>
+          {p.flashSale && <><del>{money(p.flashSale.originalPrice)}</del><Percent sale={p.flashSale}/></>}
+        </div>
+        {p.flashSale ? <div className="sale-note row spread wrap-row"><b>Flash Sale · Còn {p.stockQuantity} suất</b>
+          <Countdown until={p.flashSale.endsAt} offset={ctx.sales.offset}/></div> :
+          upcoming && <div className="sale-note">Flash Sale {money(upcoming.salePrice)} sau <Countdown until={upcoming.startsAt} offset={ctx.sales.offset}/></div>}
         <p>{p.description}</p>
         <div className="row spread">
           {p.stockQuantity > 0 && <Quantity value={quantity} max={p.stockQuantity} change={change} busy={ctx.busy}/>}
-          <span className={p.stockQuantity ? 'stock' : 'sold'}>{p.stockQuantity ? 'Còn ' + p.stockQuantity + ' sản phẩm' : 'Hết hàng'}</span>
+          {p.flashSale ? <small>Đặt hàng để giữ suất</small> : <span className={p.stockQuantity ? 'stock' : 'sold'}>{p.stockQuantity ? 'Còn ' + p.stockQuantity + ' sản phẩm' : 'Hết hàng'}</span>}
         </div>
         {p.stockQuantity > 0 && <>
           <button disabled={ctx.busy || quantity > p.stockQuantity} onClick={() => add(p, quantity)}><ShoppingBag/> Thêm vào giỏ</button>
           <button className="primary" disabled={ctx.busy || quantity > p.stockQuantity} onClick={() => user
-            ? open('checkout', { productId: p.id, sku: p.sku, name: p.name, quantity, unitPrice: p.price })
+            ? open('checkout', { productId: p.id, sku: p.sku, name: p.name, quantity, unitPrice: p.price, flashSale: p.flashSale })
             : open('login', { product: { ...p, quantity } })}>Mua ngay <ArrowRight/></button>
         </>}
         {errorBox}
@@ -56,10 +66,12 @@ export function Cart({ cart, navigate, api, refresh, run, busy, open }) {
       : <div className="cart-layout"><section className="panel">
         {lines.map(line => <div key={line.productId} className="list-row">
           <Art sku={line.sku}/>
-          <div className="grow"><strong>{line.name}</strong><p>{money(line.unitPrice)}</p>
+          <div className="grow"><strong>{line.name}</strong><p>{money(line.unitPrice)} {line.flashSale && <del>{money(line.flashSale.originalPrice)}</del>}</p>
+            {line.flashSale && <small className="sale-text">Flash Sale · Còn {remaining(line.flashSale)} suất</small>}
+            {line.flashSale && line.quantity > remaining(line.flashSale) && <p className="error">Hãy giảm số lượng để đặt hàng.</p>}
             {!available(line) && <p className="error">{line.productStatus !== 'ACTIVE'
               ? 'Sản phẩm ngừng bán' : 'Chỉ còn ' + line.stockQuantity + ' sản phẩm'}</p>}</div>
-          <Quantity busy={busy} value={line.quantity} max={line.stockQuantity}
+          <Quantity busy={busy} value={line.quantity} max={line.flashSale ? remaining(line.flashSale) : line.stockQuantity}
             change={q => update(line.productId, q)}/>
           <strong>{money(total([line]))}</strong>
           <button className="icon" disabled={busy} aria-label={'Xóa ' + line.name}
@@ -71,7 +83,7 @@ export function Cart({ cart, navigate, api, refresh, run, busy, open }) {
         <h3>Tóm tắt đơn hàng</h3>
         <div className="row spread"><span>Tạm tính ({count} sản phẩm)</span><strong>{money(total(lines))}</strong></div>
         <div className="row spread history"><strong>Tổng cộng</strong><strong className="detail-price">{money(total(lines))}</strong></div>
-        <button className="primary" disabled={busy || !lines.every(available)}
+        <button className="primary" disabled={busy || !lines.every(line => available(line) && (!line.flashSale || line.quantity <= remaining(line.flashSale)))}
           onClick={() => open('checkout')}>Tiến hành đặt hàng <ArrowRight/></button>
       </aside></div>}
   </>
@@ -79,14 +91,32 @@ export function Cart({ cart, navigate, api, refresh, run, busy, open }) {
 
 export function Checkout({ item, cart, user, run, api, navigate, open, errorBox, ...ctx }) {
   const [attempt] = useState(checkoutAttempt)
-  const lines = item ? [item] : cart.data
+  // Keep the displayed quote stable while the buyer enters their address.
+  const [lines] = useState(() => item ? [item] : cart.data)
+  const [changed, setChanged] = useState(false)
+  const stale = changed || lines.some(line => line.flashSale && ctx.sales.data &&
+    ctx.sales.offers.get(line.productId)?.id !== line.flashSale.id)
+  const savings = total(lines.map(line => ({ ...line, unitPrice: line.flashSale?.originalPrice ?? line.unitPrice }))) - total(lines)
+  function review() {
+    ctx.refresh()
+    if (item) open('detail', { id: item.productId, quantity: item.quantity })
+    else ctx.close()
+  }
   function place(event) {
     const body = fields(event)
+    if (stale) return
+    body.expectedTotal = total(lines)
     if (item) body.items = [{ productId: item.productId, quantity: item.quantity }]
     run(async () => {
-      const order = await api(item ? '/orders' : '/cart/checkout', {
-        method: 'POST', body, key: attempt(body),
-      })
+      let order
+      try {
+        order = await api(item ? '/orders' : '/cart/checkout', {
+          method: 'POST', body, key: attempt(body),
+        })
+      } catch (error) {
+        if (error.code === 'BUSINESS_CONFLICT') setChanged(true)
+        throw error
+      }
       navigate('orders')
       open('order', { ...order, created: true })
     })
@@ -95,6 +125,7 @@ export function Checkout({ item, cart, user, run, api, navigate, open, errorBox,
     <div className="checkout-items">{lines.map(line => <div className="row" key={line.productId}>
       <Art sku={line.sku}/><span className="grow">{line.quantity} × {line.name}</span><strong>{money(total([line]))}</strong>
     </div>)}
+      {savings > 0 && <p className="sale-text">Tiết kiệm {money(savings)} với Flash Sale</p>}
       <div className="row spread history"><strong>Tổng cộng</strong><strong className="detail-price">{money(total(lines))}</strong></div>
     </div>
     <form onSubmit={place}>
@@ -102,7 +133,10 @@ export function Checkout({ item, cart, user, run, api, navigate, open, errorBox,
       <label>Số điện thoại<input required type="tel" name="recipientPhone" maxLength="30" autoComplete="tel"/></label>
       <label>Địa chỉ giao hàng<textarea required name="shippingAddress" maxLength="500" autoComplete="street-address"/></label>
       {errorBox}
-      <button className="primary" disabled={ctx.busy}>{ctx.busy ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng'}</button>
+      {stale ? <>
+        {!errorBox && <p role="alert" className="error">Ưu đãi đã thay đổi. Vui lòng kiểm tra lại giá.</p>}
+        <button type="button" className="primary" disabled={ctx.busy} onClick={review}>Xem lại {item ? 'sản phẩm' : 'giỏ hàng'}</button>
+      </> : <button className="primary" disabled={ctx.busy}>{ctx.busy ? 'Đang đặt hàng…' : 'Xác nhận đặt hàng'}</button>}
     </form>
   </Modal>
 }

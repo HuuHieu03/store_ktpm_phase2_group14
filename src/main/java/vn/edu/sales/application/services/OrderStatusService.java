@@ -21,17 +21,19 @@ public class OrderStatusService {
     private final TransactionRunner transactionRunner;
     private final InventoryStore inventory;
     private final OrderStatusHistoryStore history;
+    private final FlashSaleStore sales;
     private final Duration timeout;
 
     public OrderStatusService(OrderRepository orderRepository, ProductRepository productRepository,
                               UserRepository userRepository, TransactionRunner transactionRunner,
-                              InventoryStore inventory, OrderStatusHistoryStore history, Duration timeout) {
+                              InventoryStore inventory, OrderStatusHistoryStore history, FlashSaleStore sales, Duration timeout) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.transactionRunner = transactionRunner;
         this.inventory = inventory;
         this.history = history;
+        this.sales = sales;
         this.timeout = timeout;
     }
 
@@ -132,5 +134,6 @@ public class OrderStatusService {
             inventory.record(item.productId(), order.id(), "SALE_REVERSAL", item.quantity(), after - item.quantity(),
                     after, order.orderCode() + "-REVERSAL-" + item.productId(), note, actorUserId);
         }
+        sales.release(order.id());
     }
 }

@@ -15,7 +15,7 @@ public class JdbcCartStore implements CartStore {
     private static final RowMapper<Line> MAPPER = (rs, row) -> new Line(
             rs.getLong("product_id"), rs.getString("sku"), rs.getString("name"),
             rs.getBigDecimal("price"), rs.getInt("stock_quantity"), rs.getString("status"),
-            rs.getInt("quantity"));
+            rs.getInt("quantity"), null);
     private final JdbcTemplate jdbc;
 
     public JdbcCartStore(JdbcTemplate jdbc) { this.jdbc = jdbc; }

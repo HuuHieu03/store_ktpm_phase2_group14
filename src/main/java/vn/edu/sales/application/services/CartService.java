@@ -11,6 +11,7 @@ import vn.edu.sales.domain.model.ProductStatus;
 import vn.edu.sales.domain.model.Role;
 import vn.edu.sales.domain.model.UserStatus;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
@@ -19,18 +20,29 @@ public class CartService {
     private final UserRepository users;
     private final ProductRepository products;
     private final OrderService orders;
+    private final FlashSaleService sales;
     private final TransactionRunner transactions;
 
     public CartService(CartStore carts, UserRepository users, ProductRepository products,
-                       OrderService orders, TransactionRunner transactions) {
+                       OrderService orders, TransactionRunner transactions, FlashSaleService sales) {
         this.carts = carts;
         this.users = users;
         this.products = products;
         this.orders = orders;
+        this.sales = sales;
         this.transactions = transactions;
     }
 
-    public List<CartStore.Line> mine(String email) { return carts.findByUser(customerId(email)); }
+    public List<CartStore.Line> mine(String email) { return priced(customerId(email)); }
+
+    private List<CartStore.Line> priced(Long userId) {
+        var lines = carts.findByUser(userId);
+        var offers = sales.current(lines.stream().map(CartStore.Line::productId).toList(), false);
+        return lines.stream().map(line -> {
+            var sale = offers.get(line.productId());
+            return sale == null || sale.remaining() == 0 ? line : line.withSale(sale);
+        }).toList();
+    }
 
     public List<CartStore.Line> put(String email, Long productId, int quantity) {
         if (quantity < 1) throw new IllegalArgumentException("Số lượng phải lớn hơn 0");
@@ -41,7 +53,7 @@ public class CartService {
             if (quantity > product.stockQuantity())
                 throw new BusinessConflictException("Số lượng vượt tồn kho hiện tại");
             carts.put(userId, productId, quantity);
-            return carts.findByUser(userId);
+            return priced(userId);
         });
     }
 
@@ -56,9 +68,14 @@ public class CartService {
     /** Turns the cart into a PENDING order; a retry with the same Idempotency-Key returns that order. */
     public OrderService.Placement checkout(String email, String idempotencyKey, String recipientName,
                                            String recipientPhone, String shippingAddress) {
+        return checkout(email, idempotencyKey, recipientName, recipientPhone, shippingAddress, null);
+    }
+
+    public OrderService.Placement checkout(String email, String idempotencyKey, String recipientName,
+                                           String recipientPhone, String shippingAddress, BigDecimal expectedTotal) {
         String key = IdempotencyKeys.normalize(idempotencyKey);
         String hash = key == null ? null
-                : IdempotencyKeys.fingerprint("CHECKOUT", recipientName, recipientPhone, shippingAddress);
+                : IdempotencyKeys.fingerprint("CHECKOUT" + OrderService.quoteSuffix(expectedTotal), recipientName, recipientPhone, shippingAddress);
         try {
             Order order = transactions.execute(orders.placementTimeout(), () -> {
                 Long userId = customerId(email);
@@ -67,8 +84,9 @@ public class CartService {
                 orders.claimKey(userId, key, hash);
                 List<CartStore.Line> lines = carts.findByUserForUpdate(userId);
                 if (lines.isEmpty()) throw new BusinessConflictException("Giỏ hàng trống");
-                Order created = orders.create(email, recipientName, recipientPhone, shippingAddress,
-                        lines.stream().map(line -> new OrderService.CreateLine(line.productId(), line.quantity())).toList());
+                Order created = orders.place(email, null, recipientName, recipientPhone, shippingAddress,
+                        lines.stream().map(line -> new OrderService.CreateLine(line.productId(), line.quantity())).toList(),
+                        expectedTotal).order();
                 orders.attachKey(userId, key, created.id());
                 carts.clear(userId);
                 return created;

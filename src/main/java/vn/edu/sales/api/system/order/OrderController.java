@@ -41,7 +41,7 @@ public class OrderController {
         List<OrderService.CreateLine> lines = request.items().stream()
                 .map(item -> new OrderService.CreateLine(item.productId(), item.quantity())).toList();
         return placed(orderService.place(authentication.getName(), idempotencyKey, request.recipientName(),
-                request.recipientPhone(), request.shippingAddress(), lines));
+                request.recipientPhone(), request.shippingAddress(), lines, request.expectedTotal()));
     }
 
     /** 201 for a new order; 200 + Idempotent-Replayed when the same Idempotency-Key already produced it. */
@@ -81,6 +81,7 @@ public class OrderController {
             @NotBlank @Size(max = 120) String recipientName,
             @NotBlank @Size(max = 30) String recipientPhone,
             @NotBlank @Size(max = 500) String shippingAddress,
+            @Positive @Digits(integer = 13, fraction = 2) BigDecimal expectedTotal,
             @NotEmpty List<@NotNull @Valid CreateOrderItemRequest> items) {
     }
 
