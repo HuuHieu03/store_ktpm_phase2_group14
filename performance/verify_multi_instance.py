@@ -221,11 +221,12 @@ def run_suite_a(base_url: str, env: dict[str, str], test_rate_limit: bool) -> di
                 "price": 100000, "stockQuantity": 50
             }, headers=auth)
             if create.status == 201:
-                pid = json.loads(create.body)["id"]
+                created = json.loads(create.body)
+                pid = created["id"]
                 http_request(base_url, "GET", f"/api/products/{pid}")  # populate Redis detail cache
                 http_request(base_url, "PUT", f"/api/products/{pid}", {
                     "name": "Sync Test Updated", "description": "multi-instance",
-                    "price": 155000, "stockQuantity": 50
+                    "price": 155000, "version": created["version"]
                 }, headers=auth)
                 stale = 0
                 for _ in range(10):
@@ -375,82 +376,195 @@ def run_suite_b(base_url: str, env: dict[str, str], workers: int, duration_s: in
     return summary
 
 
-# ---------------------------------------------------------------------------
-# Suite C: High Availability & Failover (Stop api-1 under load)
-# ---------------------------------------------------------------------------
-def run_suite_c(base_url: str, duration_s: int = 45) -> dict:
-    print(f"\n=== Suite C: Failover Test (stop api-1 at t={duration_s // 3}s, start at t={2 * duration_s // 3}s) ===")
-    stop_t = duration_s // 3
-    start_t = 2 * duration_s // 3
+def wait_for_service_healthy(service: str, timeout_s: float = 90.0) -> bool:
+    deadline = time.perf_counter() + timeout_s
+    while time.perf_counter() < deadline:
+        code, out, _ = run_cmd(["docker", "compose", "ps", "--format", "{{.Service}}:{{.Health}}"])
+        if code == 0:
+            for line in out.splitlines():
+                if line.strip() == f"{service}:healthy":
+                    return True
+        time.sleep(1.5)
+    return False
 
-    timeline: list[tuple[float, int, str]] = []
+
+def summarize_latencies(values: list[float]) -> dict:
+    if not values:
+        return {"count": 0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "max_ms": 0.0}
+    s = sorted(values)
+    return {
+        "count": len(s),
+        "p50_ms": round(percentile(s, 50), 2),
+        "p95_ms": round(percentile(s, 95), 2),
+        "p99_ms": round(percentile(s, 99), 2),
+        "max_ms": round(s[-1], 2),
+    }
+
+
+def _compute_max_downtime_s(timeline: list[tuple[float, int, float, str, str]]) -> float:
+    ok_times = sorted(row[0] for row in timeline if row[1] == 200)
+    if len(ok_times) < 2:
+        return 0.0
+    max_gap = 0.0
+    for prev, curr in zip(ok_times, ok_times[1:]):
+        gap = curr - prev
+        if gap > max_gap:
+            max_gap = gap
+    # Only count as real downtime if there was at least one failure in the run.
+    has_failure = any(row[1] != 200 for row in timeline)
+    return round(max_gap, 2) if has_failure else 0.0
+
+
+def _run_failover_session(label: str, base_url: str, duration_s: int, workers: int = 8) -> dict:
+    stop_t = max(10, duration_s // 4)
+    start_t = max(stop_t + 10, duration_s // 2)
+    print(f"  [{label}] {workers} workers, {duration_s}s (stop api-1 at t={stop_t}s, start at t={start_t}s)")
+
+    # (elapsed_s, status, latency_ms, endpoint, instance)
+    timeline: list[tuple[float, int, float, str, str]] = []
     lock = threading.Lock()
     t0 = time.perf_counter()
     end_t = t0 + duration_s
+    start_issued_at: list[float] = []
+    first_api1_back_at: list[float] = []
 
     def traffic_loop() -> None:
         while time.perf_counter() < end_t:
-            now = time.perf_counter() - t0
-            r_health = http_request(base_url, "GET", "/api/health", timeout=5.0)
+            req_t = time.perf_counter() - t0
+            r_health = http_request(base_url, "GET", "/api/health", timeout=4.0)
             inst = ""
             if r_health.status == 200:
                 try:
                     inst = json.loads(r_health.body).get("instance", "")
                 except Exception:
                     pass
-            r_prod = http_request(base_url, "GET", "/api/products?page=0&size=20", timeout=5.0)
+                if start_issued_at and not first_api1_back_at and inst == "api-1":
+                    with lock:
+                        if not first_api1_back_at:
+                            first_api1_back_at.append(time.perf_counter() - start_issued_at[0])
+            r_prod = http_request(base_url, "GET", "/api/products?page=0&size=20", timeout=4.0)
             with lock:
-                timeline.append((now, r_health.status, inst))
-                timeline.append((now, r_prod.status, "products"))
+                timeline.append((req_t, r_health.status, r_health.latency_ms, "health", inst))
+                timeline.append((req_t, r_prod.status, r_prod.latency_ms, "products", ""))
             time.sleep(0.05)
 
     redis_before_kill = redis_dbsize()
     redis_after_kill = None
     try:
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            futs = [pool.submit(traffic_loop) for _ in range(6)]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [pool.submit(traffic_loop) for _ in range(workers)]
             time.sleep(stop_t)
-            print("  -> Stopping api-1...")
+            print(f"    -> Stopping api-1...")
             run_cmd(["docker", "compose", "stop", "api-1"])
             time.sleep(2)
             redis_after_kill = redis_dbsize()
-            time.sleep(max(1, start_t - stop_t - 2))
-            print("  -> Starting api-1...")
+            time.sleep(max(1, start_t - (time.perf_counter() - t0)))
+            print(f"    -> Starting api-1...")
+            start_issued_at.append(time.perf_counter())
             run_cmd(["docker", "compose", "start", "api-1"])
             for f in futs:
                 f.result()
     finally:
         run_cmd(["docker", "compose", "start", "api-1"])
 
-    total = len(timeline)
-    failed = [row for row in timeline if row[1] != 200]
-    during_kill = [row for row in timeline if stop_t <= row[0] < start_t]
-    during_kill_instances = {}
-    for _, status, inst in during_kill:
-        if status == 200 and inst in ("api-1", "api-2"):
-            during_kill_instances[inst] = during_kill_instances.get(inst, 0) + 1
+    def phase_stats(rows: list[tuple[float, int, float, str, str]]) -> dict:
+        errs = sum(1 for r in rows if r[1] != 200)
+        lats = [r[2] for r in rows]
+        out = summarize_latencies(lats)
+        out["errors"] = errs
+        out["error_pct"] = round(errs * 100.0 / max(len(rows), 1), 2)
+        return out
 
-    err_pct = round(len(failed) * 100.0 / max(total, 1), 2)
-    passed = err_pct < 1.0 and during_kill_instances.get("api-2", 0) > 0 and (redis_after_kill or 0) > 0
+    p1 = [r for r in timeline if r[0] < stop_t]
+    p2 = [r for r in timeline if stop_t <= r[0] < start_t]
+    p3 = [r for r in timeline if r[0] >= start_t]
+
+    during_instances: dict[str, int] = {}
+    for _, status, _, ep, inst in p2:
+        if status == 200 and ep == "health" and inst in ("api-1", "api-2"):
+            during_instances[inst] = during_instances.get(inst, 0) + 1
+
+    total = len(timeline)
+    failed = sum(1 for r in timeline if r[1] != 200)
+    err_pct = round(failed * 100.0 / max(total, 1), 2)
+    downtime_s = _compute_max_downtime_s(timeline)
+    recovery_s = round(first_api1_back_at[0], 2) if first_api1_back_at else None
+
     result = {
-        "pass": passed,
         "total_requests": total,
-        "failed_requests": len(failed),
+        "failed_requests": failed,
         "error_pct": err_pct,
-        "instances_serving_during_outage": during_kill_instances,
+        "downtime_s": downtime_s,
+        "api_1_recovery_s": recovery_s,
+        "instances_serving_during_outage": during_instances,
         "redis_dbsize_before_kill": redis_before_kill,
         "redis_dbsize_after_kill": redis_after_kill,
+        "phases": {
+            "phase1_normal": phase_stats(p1),
+            "phase2_outage": phase_stats(p2),
+            "phase3_recovery": phase_stats(p3),
+        },
     }
-    print(f"  Result: total={total}, failed={len(failed)} ({err_pct}%), outage_nodes={during_kill_instances}, redis_keys={redis_before_kill}->{redis_after_kill} -> {'PASS' if passed else 'FAIL'}")
+    print(f"    -> total={total}, failed={failed} ({err_pct}%), downtime={downtime_s}s, recovery={recovery_s}s, p2_p95={result['phases']['phase2_outage']['p95_ms']}ms")
     return result
 
 
 # ---------------------------------------------------------------------------
-# Suite D: Graceful Fallback when Redis is stopped
+# Suite C: A/B High Availability & Failover (1 BE vs 2 BE + Redis)
+# ---------------------------------------------------------------------------
+def run_suite_c(base_url: str, duration_s: int = 60) -> dict:
+    print(f"\n=== Suite C: A/B Failover & Recovery (1 BE vs 2 BE + Redis, {duration_s}s each) ===")
+    # Ensure baseline cluster is healthy and cache is populated
+    run_cmd(["docker", "compose", "start", "api-1", "api-2"])
+    wait_for_service_healthy("api-1")
+    wait_for_service_healthy("api-2")
+    http_request(base_url, "GET", "/api/products?page=0&size=20")
+
+    # Session A: Single BE (stop api-2 first)
+    print("  -> Preparing Session A (1 BE: stopping api-2)...")
+    run_cmd(["docker", "compose", "stop", "api-2"])
+    time.sleep(2)
+    try:
+        single_be = _run_failover_session("single_be_1_node", base_url, duration_s)
+    finally:
+        print("  -> Restoring api-2 for Session B...")
+        run_cmd(["docker", "compose", "start", "api-2"])
+        wait_for_service_healthy("api-1")
+        wait_for_service_healthy("api-2")
+        time.sleep(11)  # allow Nginx fail_timeout=10s to clear
+
+    # Session B: Multi BE (api-1 + api-2 + Redis)
+    http_request(base_url, "GET", "/api/products?page=0&size=20")
+    multi_be = _run_failover_session("multi_be_2_nodes_redis", base_url, duration_s)
+
+    passed = (
+        multi_be["error_pct"] < 1.0
+        and multi_be["downtime_s"] < 1.0
+        and multi_be["instances_serving_during_outage"].get("api-2", 0) > 0
+        and (multi_be["redis_dbsize_after_kill"] or 0) > 0
+        and single_be["failed_requests"] > multi_be["failed_requests"]
+    )
+    print(f"  Suite C A/B Result: single_be_failed={single_be['failed_requests']} (downtime={single_be['downtime_s']}s) vs multi_be_failed={multi_be['failed_requests']} (downtime={multi_be['downtime_s']}s) -> {'PASS' if passed else 'FAIL'}")
+    return {
+        "pass": passed,
+        "single_be": single_be,
+        "multi_be": multi_be,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Suite D: Graceful Fallback when Redis is stopped (with Latency)
 # ---------------------------------------------------------------------------
 def run_suite_d(base_url: str) -> dict:
-    print("\n=== Suite D: Redis Graceful Fallback ===")
-    prod_status = 0
+    print("\n=== Suite D: Redis Graceful Fallback (with Latency) ===")
+    # Baseline with Redis UP (warm cache)
+    http_request(base_url, "GET", "/api/products?page=0&size=20")
+    baseline_lats = [http_request(base_url, "GET", "/api/products?page=0&size=20").latency_ms for _ in range(30)]
+    baseline_stats = summarize_latencies(baseline_lats)
+
+    down_lats: list[float] = []
+    down_statuses: dict[int, int] = {}
+    login_statuses: dict[int, int] = {}
     health_status = 0
     recovered_keys = None
     try:
@@ -458,11 +572,21 @@ def run_suite_d(base_url: str) -> dict:
         run_cmd(["docker", "compose", "stop", "redis"])
         time.sleep(1)
         health_status = http_request(base_url, "GET", "/api/health").status
-        prod_status = http_request(base_url, "GET", "/api/products?page=0&size=20").status
+        for _ in range(30):
+            r = http_request(base_url, "GET", "/api/products?page=0&size=20")
+            down_lats.append(r.latency_ms)
+            down_statuses[r.status] = down_statuses.get(r.status, 0) + 1
+        for i in range(5):
+            r = http_request(
+                base_url, "POST", "/api/auth/login",
+                {"email": "fallback-test@example.test", "password": "WrongPassword123!"},
+                headers={"X-Forwarded-For": f"198.51.100.{210 + i}"},
+            )
+            login_statuses[r.status] = login_statuses.get(r.status, 0) + 1
     finally:
         print("  -> Starting redis...")
         run_cmd(["docker", "compose", "start", "redis"])
-        for _ in range(15):
+        for _ in range(20):
             code, out, _ = run_cmd(["docker", "compose", "exec", "-T", "redis", "redis-cli", "ping"])
             if code == 0 and "PONG" in out:
                 break
@@ -470,15 +594,98 @@ def run_suite_d(base_url: str) -> dict:
         http_request(base_url, "GET", "/api/products?page=0&size=20")
         recovered_keys = redis_dbsize()
 
-    passed = health_status == 200 and prod_status == 200 and (recovered_keys or 0) > 0
+    down_stats = summarize_latencies(down_lats)
+    no_500_products = down_statuses.get(200, 0) == 30
+    no_500_login = all(code in (401, 429) for code in login_statuses.keys()) and bool(login_statuses)
+    passed = health_status == 200 and no_500_products and no_500_login and (recovered_keys or 0) > 0
     result = {
         "pass": passed,
         "health_during_redis_down": health_status,
-        "products_during_redis_down": prod_status,
+        "products_baseline": baseline_stats,
+        "products_during_redis_down": down_stats,
+        "products_status_counts": down_statuses,
+        "login_status_counts": login_statuses,
         "redis_dbsize_after_recovery": recovered_keys,
     }
-    print(f"  Result: health={health_status}, products={prod_status}, recovered_redis_keys={recovered_keys} -> {'PASS' if passed else 'FAIL'}")
+    print(f"  Result: baseline_p50={baseline_stats['p50_ms']}ms vs redis_down_p50={down_stats['p50_ms']}ms (p95={down_stats['p95_ms']}ms), products={down_statuses}, login={login_statuses}, recovered_keys={recovered_keys} -> {'PASS' if passed else 'FAIL'}")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Suite E: Additional Fault Scenarios (MySQL outage & Full BE restart)
+# ---------------------------------------------------------------------------
+def run_suite_e(base_url: str) -> dict:
+    print("\n=== Suite E: Additional Fault Scenarios ===")
+    results: dict = {}
+
+    # TC-E1: MySQL outage -> expect clean 500 DATABASE_ERROR (no SQL leak) and recovery
+    print("  [TC-E1] Stopping mysql...")
+    outage_status = 0
+    outage_code = ""
+    leaked = False
+    recovery_s = None
+    post_recovery_login = 0
+    try:
+        run_cmd(["docker", "compose", "stop", "mysql"])
+        time.sleep(2)
+        r = http_request(
+            base_url, "POST", "/api/auth/login",
+            {"email": "db-down@example.test", "password": "WrongPassword123!"},
+            headers={"X-Forwarded-For": "198.51.100.250"},
+            timeout=10.0,
+        )
+        outage_status = r.status
+        try:
+            body = json.loads(r.body)
+            outage_code = body.get("code", "")
+        except Exception:
+            outage_code = ""
+        low = r.body.lower()
+        leaked = any(tok in low for tok in ("jdbc:", "sqlsyntax", "select ", "hikaripool", "exception"))
+    finally:
+        print("  [TC-E1] Starting mysql...")
+        t_start = time.perf_counter()
+        run_cmd(["docker", "compose", "start", "mysql"])
+        wait_for_service_healthy("mysql", timeout_s=90)
+        for _ in range(30):
+            r_rec = http_request(
+                base_url, "POST", "/api/auth/login",
+                {"email": "db-up@example.test", "password": "WrongPassword123!"},
+                headers={"X-Forwarded-For": "198.51.100.251"},
+            )
+            post_recovery_login = r_rec.status
+            if r_rec.status == 401:
+                recovery_s = round(time.perf_counter() - t_start, 2)
+                break
+            time.sleep(1.0)
+
+    e1_pass = outage_status == 500 and outage_code == "DATABASE_ERROR" and not leaked and post_recovery_login == 401
+    results["TC-E1_mysql_outage"] = {
+        "pass": e1_pass,
+        "outage_status": outage_status,
+        "outage_code": outage_code,
+        "leaked_internal_details": leaked,
+        "recovery_s": recovery_s,
+        "post_recovery_login_status": post_recovery_login,
+    }
+    print(f"  [TC-E1] MySQL outage: status={outage_status}, code={outage_code}, leaked={leaked}, recovery={recovery_s}s -> {'PASS' if e1_pass else 'FAIL'}")
+
+    # TC-E2: Restart BOTH BE instances while Redis stays up -> cache must survive
+    http_request(base_url, "GET", "/api/products?page=0&size=20")
+    dbsize_before = redis_dbsize()
+    print(f"  [TC-E2] Restarting api-1 and api-2 (Redis DBSIZE before={dbsize_before})...")
+    run_cmd(["docker", "compose", "restart", "api-1", "api-2"])
+    wait_for_service_healthy("api-1", timeout_s=90)
+    wait_for_service_healthy("api-2", timeout_s=90)
+    dbsize_after = redis_dbsize()
+    e2_pass = (dbsize_before or 0) > 0 and (dbsize_after or 0) >= (dbsize_before or 0)
+    results["TC-E2_restart_all_be_cache_survives"] = {
+        "pass": e2_pass,
+        "redis_dbsize_before": dbsize_before,
+        "redis_dbsize_after": dbsize_after,
+    }
+    print(f"  [TC-E2] Cache survives full BE restart: {dbsize_before} -> {dbsize_after} -> {'PASS' if e2_pass else 'FAIL'}")
+    return results
 
 
 def write_markdown_report(out_dir: Path, report: dict) -> None:
@@ -517,13 +724,30 @@ def write_markdown_report(out_dir: Path, report: dict) -> None:
         lines.append("")
     if "C" in report["results"]:
         c = report["results"]["C"]
-        lines.append("## Suite C: High Availability & Failover (Stop `api-1`)")
-        lines.append(f"- Kết quả: **`{'PASS' if c['pass'] else 'FAIL'}`** — Tổng `{c['total_requests']}` reqs, lỗi `{c['failed_requests']}` (`{c['error_pct']}%`), node phục vụ lúc outage: `{c['instances_serving_during_outage']}`, Redis keys: `{c['redis_dbsize_before_kill']} → {c['redis_dbsize_after_kill']}`.")
+        s, m = c["single_be"], c["multi_be"]
+        lines.append(f"## Suite C: Đối chứng A/B Failover & Recovery — `{'PASS' if c['pass'] else 'FAIL'}`")
+        lines.append("| Chỉ số | Phiên A: 1 BE (`api-1`) | Phiên B: 2 BE + Redis |")
+        lines.append("| :--- | :---: | :---: |")
+        lines.append(f"| **Tổng requests / Lỗi (%)** | {s['total_requests']} / **{s['failed_requests']} ({s['error_pct']}%)** | {m['total_requests']} / **{m['failed_requests']} ({m['error_pct']}%)** |")
+        lines.append(f"| **Service Downtime (s)** | **{s['downtime_s']}s** | **{m['downtime_s']}s** |")
+        lines.append(f"| **`api-1` Recovery Time (s)** | {s['api_1_recovery_s']}s | {m['api_1_recovery_s']}s |")
+        lines.append(f"| **Pha 1 Normal (`p50 / p95 / max`)** | {s['phases']['phase1_normal']['p50_ms']} / {s['phases']['phase1_normal']['p95_ms']} / {s['phases']['phase1_normal']['max_ms']} ms | {m['phases']['phase1_normal']['p50_ms']} / {m['phases']['phase1_normal']['p95_ms']} / {m['phases']['phase1_normal']['max_ms']} ms |")
+        lines.append(f"| **Pha 2 Outage (`p50 / p95 / max`, lỗi)** | {s['phases']['phase2_outage']['p50_ms']} / {s['phases']['phase2_outage']['p95_ms']} / {s['phases']['phase2_outage']['max_ms']} ms ({s['phases']['phase2_outage']['error_pct']}%) | {m['phases']['phase2_outage']['p50_ms']} / {m['phases']['phase2_outage']['p95_ms']} / {m['phases']['phase2_outage']['max_ms']} ms ({m['phases']['phase2_outage']['error_pct']}%) |")
+        lines.append(f"| **Pha 3 Recovery (`p50 / p95 / max`)** | {s['phases']['phase3_recovery']['p50_ms']} / {s['phases']['phase3_recovery']['p95_ms']} / {s['phases']['phase3_recovery']['max_ms']} ms | {m['phases']['phase3_recovery']['p50_ms']} / {m['phases']['phase3_recovery']['p95_ms']} / {m['phases']['phase3_recovery']['max_ms']} ms |")
+        lines.append(f"| **Redis keys (trước → sau kill)** | {s['redis_dbsize_before_kill']} → {s['redis_dbsize_after_kill']} | {m['redis_dbsize_before_kill']} → {m['redis_dbsize_after_kill']} |")
         lines.append("")
     if "D" in report["results"]:
         d = report["results"]["D"]
-        lines.append("## Suite D: Redis Graceful Fallback")
-        lines.append(f"- Kết quả: **`{'PASS' if d['pass'] else 'FAIL'}`** — Khi tắt Redis: `/api/health`=`{d['health_during_redis_down']}`, `/api/products`=`{d['products_during_redis_down']}`; sau khi bật lại Redis keys=`{d['redis_dbsize_after_recovery']}`.")
+        b_st, dn_st = d["products_baseline"], d["products_during_redis_down"]
+        lines.append(f"## Suite D: Redis Graceful Fallback & Latency — `{'PASS' if d['pass'] else 'FAIL'}`")
+        lines.append(f"- Baseline `/api/products` (Redis UP, 30 reqs): `p50={b_st['p50_ms']}ms`, `p95={b_st['p95_ms']}ms`, `max={b_st['max_ms']}ms`")
+        lines.append(f"- Khi Redis DOWN: `/api/health={d['health_during_redis_down']}`, `/api/products` (`{d['products_status_counts']}`): `p50={dn_st['p50_ms']}ms`, `p95={dn_st['p95_ms']}ms`, `max={dn_st['max_ms']}ms`; `/api/auth/login` (`{d['login_status_counts']}`)")
+        lines.append(f"- Sau khi bật lại Redis: `keys={d['redis_dbsize_after_recovery']}`")
+        lines.append("")
+    if "E" in report["results"]:
+        lines.append("## Suite E: Kịch bản sự cố bổ sung")
+        for k, v in report["results"]["E"].items():
+            lines.append(f"- **{k}**: `{'PASS' if v.get('pass') else 'FAIL'}` — `{json.dumps(v, ensure_ascii=False)}`")
         lines.append("")
 
     (out_dir / "REPORT.md").write_text("\n".join(lines), encoding="utf-8")
@@ -532,10 +756,10 @@ def write_markdown_report(out_dir: Path, report: dict) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify & benchmark Multi-Instance + Redis architecture.")
     parser.add_argument("--base-url", default="http://127.0.0.1:18081", help="Nginx entrypoint URL")
-    parser.add_argument("--suites", default="A,B,C,D", help="Comma-separated suites to run (A,B,C,D)")
+    parser.add_argument("--suites", default="A,B,C,D,E", help="Comma-separated suites to run (A,B,C,D,E)")
     parser.add_argument("--workers", type=int, default=20, help="Concurrent workers for Suite B")
     parser.add_argument("--duration", type=int, default=30, help="Duration in seconds for Suite B")
-    parser.add_argument("--failover-duration", type=int, default=45, help="Duration in seconds for Suite C")
+    parser.add_argument("--failover-duration", type=int, default=60, help="Duration in seconds per session for Suite C")
     parser.add_argument("--skip-rate-limit", action="store_true", help="Skip TC-A4 rate limit test")
     args = parser.parse_args()
 
@@ -560,6 +784,8 @@ def main() -> int:
         report["results"]["C"] = run_suite_c(args.base_url, args.failover_duration)
     if "D" in suites:
         report["results"]["D"] = run_suite_d(args.base_url)
+    if "E" in suites:
+        report["results"]["E"] = run_suite_e(args.base_url)
 
     (out_dir / "summary.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     write_markdown_report(out_dir, report)

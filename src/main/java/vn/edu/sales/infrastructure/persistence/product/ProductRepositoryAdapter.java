@@ -20,6 +20,7 @@ import java.util.OptionalInt;
 public class ProductRepositoryAdapter implements ProductRepository {
     private final SpringDataProductRepository repository;
     private final ProductCache cache;
+    private CatalogCacheFence fence;
 
     public ProductRepositoryAdapter(SpringDataProductRepository repository,
                                     Duration ttl,
@@ -40,6 +41,16 @@ public class ProductRepositoryAdapter implements ProductRepository {
         this.cache = cache;
     }
 
+    /** Only present with app.read-replica.enabled=true: repeats each invalidation once the replica caught up. */
+    @Autowired(required = false)
+    public void setCatalogCacheFence(CatalogCacheFence fence) {
+        this.fence = fence;
+    }
+
+    private void fenceAfterCommit(List<Long> productIds, boolean pages) {
+        if (fence != null) fence.invalidatedAfterCommit(productIds, pages);
+    }
+
     public CacheStats pagesStats() {
         return cache instanceof CaffeineProductCache caffeine ? caffeine.pagesStats() : CacheStats.empty();
     }
@@ -58,6 +69,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
         runAfterCommit(() -> {
             cache.invalidatePages();
             cache.invalidateDetail(saved.id());
+            fenceAfterCommit(List.of(saved.id()), true);
         });
         return saved;
     }
@@ -114,6 +126,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
             if (depleted) {
                 cache.invalidatePages();
             }
+            fenceAfterCommit(List.of(productId), depleted);
         });
         return OptionalInt.of(remaining);
     }
@@ -130,6 +143,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
             if (restockedFromZero) {
                 cache.invalidatePages();
             }
+            fenceAfterCommit(List.of(productId), restockedFromZero);
         });
         return OptionalInt.of(remaining);
     }
@@ -144,6 +158,7 @@ public class ProductRepositoryAdapter implements ProductRepository {
         runAfterCommit(() -> {
             cache.invalidatePages();
             savedIds.forEach(cache::invalidateDetail);
+            fenceAfterCommit(savedIds, true);
         });
         return saved;
     }

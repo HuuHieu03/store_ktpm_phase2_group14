@@ -52,21 +52,20 @@ class OrderBoundaryApiTest extends MemberAApiTestSupport {
     void stockUpdateResponseContainsPersistedOptimisticVersion() throws Exception {
         String admin = admin();
         long id = product(admin, "10.00", 5);
-        var updated = payload(mvc.perform(patch("/api/products/{id}/stock", id)
+        mvc.perform(post("/api/admin/products/{id}/inventory/adjustments", id)
                 .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"stockQuantity\":6}")).andExpect(status().isOk()).andReturn());
+                .content("{\"quantityChange\":1,\"note\":\"Boundary adjust\"}")).andExpect(status().isCreated());
         var fetched = payload(mvc.perform(get("/api/products/{id}", id)).andExpect(status().isOk()).andReturn());
-        assertThat(updated.path("version").asLong()).isGreaterThan(0);
-        assertThat(updated.path("version")).isEqualTo(fetched.path("version"));
-        assertThat(updated.path("stockQuantity").asInt()).isEqualTo(6);
+        assertThat(fetched.path("version").asLong()).isGreaterThan(0);
+        assertThat(fetched.path("stockQuantity").asInt()).isEqualTo(6);
     }
 
     @Test
     void missingOrNullStockDoesNotSilentlyResetInventory() throws Exception {
         String admin = admin();
         long id = product(admin, "10.00", 5);
-        for (String request : new String[]{"{}", "{\"stockQuantity\":null}"}) {
-            mvc.perform(patch("/api/products/{id}/stock", id).header("Authorization", "Bearer " + admin)
+        for (String request : new String[]{"{}", "{\"quantityChange\":null}"}) {
+            mvc.perform(post("/api/admin/products/{id}/inventory/adjustments", id).header("Authorization", "Bearer " + admin)
                     .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isBadRequest());
         }
         assertThat(jdbc.queryForObject("SELECT stock_quantity FROM products WHERE id=?", Integer.class, id)).isEqualTo(5);

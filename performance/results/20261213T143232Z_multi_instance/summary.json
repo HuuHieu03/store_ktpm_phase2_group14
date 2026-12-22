@@ -1,0 +1,135 @@
+{
+  "timestamp_utc": "2026-12-13T14:32:32.929875+00:00",
+  "base_url": "http://127.0.0.1:18081",
+  "suites": [
+    "C",
+    "D",
+    "E"
+  ],
+  "results": {
+    "C": {
+      "pass": true,
+      "single_be": {
+        "total_requests": 308,
+        "failed_requests": 105,
+        "error_pct": 34.09,
+        "downtime_s": 26.34,
+        "api_1_recovery_s": 12.17,
+        "instances_serving_during_outage": {},
+        "redis_dbsize_before_kill": 2,
+        "redis_dbsize_after_kill": 2,
+        "phases": {
+          "phase1_normal": {
+            "count": 114,
+            "p50_ms": 43.09,
+            "p95_ms": 4011.4,
+            "p99_ms": 4035.45,
+            "max_ms": 4038.92,
+            "errors": 12,
+            "error_pct": 10.53
+          },
+          "phase2_outage": {
+            "count": 52,
+            "p50_ms": 3017.51,
+            "p95_ms": 4031.44,
+            "p99_ms": 4037.78,
+            "max_ms": 4038.4,
+            "errors": 52,
+            "error_pct": 100.0
+          },
+          "phase3_recovery": {
+            "count": 142,
+            "p50_ms": 3003.88,
+            "p95_ms": 3034.95,
+            "p99_ms": 3044.07,
+            "max_ms": 3045.14,
+            "errors": 41,
+            "error_pct": 28.87
+          }
+        }
+      },
+      "multi_be": {
+        "total_requests": 8576,
+        "failed_requests": 0,
+        "error_pct": 0.0,
+        "downtime_s": 0.0,
+        "api_1_recovery_s": 12.54,
+        "instances_serving_during_outage": {
+          "api-2": 111,
+          "api-1": 48
+        },
+        "redis_dbsize_before_kill": 2,
+        "redis_dbsize_after_kill": 2,
+        "phases": {
+          "phase1_normal": {
+            "count": 2646,
+            "p50_ms": 16.63,
+            "p95_ms": 39.11,
+            "p99_ms": 52.18,
+            "max_ms": 80.53,
+            "errors": 0,
+            "error_pct": 0.0
+          },
+          "phase2_outage": {
+            "count": 318,
+            "p50_ms": 18.37,
+            "p95_ms": 3018.97,
+            "p99_ms": 3031.06,
+            "max_ms": 3045.99,
+            "errors": 0,
+            "error_pct": 0.0
+          },
+          "phase3_recovery": {
+            "count": 5612,
+            "p50_ms": 12.35,
+            "p95_ms": 32.37,
+            "p99_ms": 40.87,
+            "max_ms": 769.93,
+            "errors": 0,
+            "error_pct": 0.0
+          }
+        }
+      }
+    },
+    "D": {
+      "pass": true,
+      "health_during_redis_down": 200,
+      "products_baseline": {
+        "count": 30,
+        "p50_ms": 15.29,
+        "p95_ms": 31.22,
+        "p99_ms": 33.49,
+        "max_ms": 33.49
+      },
+      "products_during_redis_down": {
+        "count": 30,
+        "p50_ms": 524.12,
+        "p95_ms": 557.87,
+        "p99_ms": 562.15,
+        "max_ms": 562.15
+      },
+      "products_status_counts": {
+        "200": 30
+      },
+      "login_status_counts": {
+        "401": 5
+      },
+      "redis_dbsize_after_recovery": 1
+    },
+    "E": {
+      "TC-E1_mysql_outage": {
+        "pass": false,
+        "outage_status": 0,
+        "outage_code": "",
+        "leaked_internal_details": false,
+        "recovery_s": 6.85,
+        "post_recovery_login_status": 401
+      },
+      "TC-E2_restart_all_be_cache_survives": {
+        "pass": false,
+        "redis_dbsize_before": 4,
+        "redis_dbsize_after": 3
+      }
+    }
+  }
+}
