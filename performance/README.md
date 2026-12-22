@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot` | `db_wait`.
+   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot` | `db_wait` | `db_timeouts`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -102,6 +102,11 @@ với ngưỡng 5%. Chạy lại báo cáo: `python3 performance/obs_report.py <
 200 user một lượt, mỗi pha 60 s. Trước mỗi pha runner khởi động lại API với biến môi trường
 `SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT`, không đổi code. Cuối phiên runner ghi `DB_WAIT_REPORT.md`: tỉ lệ 503,
 đơn/giây, kho có đúng không, và giá trị được chọn theo quy tắc chốt trước khi đo. Số đo pool nằm ở `{pha}_metrics.csv`.
+
+`SCENARIO = 'db_timeouts'` (INFRA-01, AC-6 và AC-7): so trước/sau khi giới hạn cả ba khoảng chờ MySQL. "Trước" là chờ
+kết nối 30 s, không giới hạn mở kết nối và chờ trả lời; "sau" là giá trị mặc định trong `application-mysql.yml`. Bốn pha
+tải hỗn hợp 200 user và bốn pha 100 user mua chung 1 SKU, mỗi pha 60 s, thứ tự trước–sau–sau–trước. Cuối phiên runner
+ghi `DB_TIMEOUTS_REPORT.md` kèm kết luận đạt/không đạt.
 ## Kịch bản replication (L9: MySQL master–slave + backup)
 
 `SCENARIO = 'replication'`. Runner biến MySQL apt (cổng 3306) thành primary có binlog + GTID, rồi dựng thêm
