@@ -8,12 +8,18 @@ import org.springframework.data.redis.core.ValueOperations;
 import vn.edu.sales.application.port.out.ProductPage;
 import vn.edu.sales.domain.model.Product;
 import vn.edu.sales.domain.model.ProductStatus;
+import vn.edu.sales.infrastructure.redis.RedisCircuitBreaker;
+import vn.edu.sales.infrastructure.security.RedisTokenRevocationStore;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -75,5 +81,46 @@ class RedisProductCacheTest {
         ProductPage actual = cache.getOrLoadPage("tea", 0, 20, () -> expected);
 
         assertThat(actual).isEqualTo(expected);
+    }
+
+    @Test
+    void sharedCircuitBreakerShortCircuitsRedisWhenOpenAndRecoversAfterHalfOpen() throws Exception {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-21T00:00:00Z"));
+        Clock clock = new Clock() {
+            @Override public ZoneId getZone() { return ZoneId.of("UTC"); }
+            @Override public Clock withZone(ZoneId zone) { return this; }
+            @Override public Instant instant() { return now.get(); }
+        };
+
+        var breaker = new RedisCircuitBreaker(true, 2, Duration.ofSeconds(15), 2, clock);
+        var protectedCache = new RedisProductCache(redis, objectMapper, Duration.ofSeconds(30), Duration.ofSeconds(10), breaker);
+        var revocationStore = new RedisTokenRevocationStore(redis, 900_000L, breaker);
+
+        Product product = new Product(2L, "SKU-2", "Coffee", "Dark", new BigDecimal("20.00"), 10, ProductStatus.ACTIVE, 0L);
+        String json = objectMapper.writeValueAsString(product);
+
+        when(values.get("product:detail:2")).thenThrow(new RuntimeException("Pool exhausted"));
+
+        // 2 failures trip the shared circuit breaker to OPEN
+        assertThat(protectedCache.getOrLoadDetail(2L, () -> Optional.of(product))).contains(product);
+        assertThat(protectedCache.getOrLoadDetail(2L, () -> Optional.of(product))).contains(product);
+        assertThat(breaker.state()).isEqualTo(RedisCircuitBreaker.State.OPEN);
+        verify(values, times(2)).get("product:detail:2");
+
+        // Subsequent calls on both cache and token revocation short-circuit without touching Redis
+        assertThat(protectedCache.getOrLoadDetail(2L, () -> Optional.of(product))).contains(product);
+        assertThat(revocationStore.isRevoked("jti-9", "a@example.test", now.get())).isFalse();
+        verify(values, times(2)).get("product:detail:2");
+        verify(redis, never()).hasKey(anyString());
+
+        // Advance past openDuration -> HALF_OPEN probes succeed -> CLOSED
+        now.updateAndGet(t -> t.plusSeconds(15));
+        reset(values);
+        when(values.get("product:detail:2")).thenReturn(json);
+
+        assertThat(protectedCache.getOrLoadDetail(2L, Optional::empty)).contains(product);
+        assertThat(breaker.state()).isEqualTo(RedisCircuitBreaker.State.HALF_OPEN);
+        assertThat(protectedCache.getOrLoadDetail(2L, Optional::empty)).contains(product);
+        assertThat(breaker.state()).isEqualTo(RedisCircuitBreaker.State.CLOSED);
     }
 }

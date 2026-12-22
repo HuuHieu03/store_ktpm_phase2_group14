@@ -67,6 +67,11 @@ app:
     window: ${AUTH_RATE_LIMIT_WINDOW:1m}
   redis:
     enabled: ${REDIS_ENABLED:false}
+    circuit-breaker:
+      enabled: ${REDIS_CB_ENABLED:true}
+      failure-threshold: ${REDIS_CB_FAILURE_THRESHOLD:5}
+      open-duration: ${REDIS_CB_OPEN_DURATION:15s}
+      half-open-max-calls: ${REDIS_CB_HALF_OPEN_MAX_CALLS:3}
   instance-id: ${INSTANCE_ID:local}
 
 springdoc:

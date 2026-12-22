@@ -73,6 +73,42 @@
         }
       }
     },
+    "/api/admin/metrics/redis-circuit-breaker": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "redisCircuitBreakerMetrics",
+        "summary": "Xem trạng thái và metrics của Redis Circuit Breaker",
+        "description": "Quyền: ADMIN. Trả snapshot trạng thái hiện tại của circuit breaker dùng chung cho Redis trên instance phục vụ request.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "ADMIN"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisCircuitBreakerMetricsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -2726,6 +2762,116 @@
           "stage": {
             "type": "string",
             "example": "base"
+          }
+        }
+      },
+      "RedisCircuitBreakerMetricsResponse": {
+        "type": "object",
+        "required": [
+          "instance",
+          "circuitBreaker"
+        ],
+        "properties": {
+          "instance": {
+            "type": "string",
+            "example": "api-1"
+          },
+          "circuitBreaker": {
+            "$ref": "#/components/schemas/CircuitBreakerSnapshot"
+          }
+        }
+      },
+      "CircuitBreakerSnapshot": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "state",
+          "totalCalls",
+          "successCount",
+          "failureCount",
+          "shortCircuitedCount",
+          "halfOpenProbeCount",
+          "failureRate",
+          "shortCircuitRatio",
+          "openTransitions",
+          "totalOpenDurationMs",
+          "failureThreshold",
+          "openDurationMs",
+          "halfOpenMaxCalls"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "CLOSED",
+              "OPEN",
+              "HALF_OPEN"
+            ]
+          },
+          "totalCalls": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "successCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failureCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shortCircuitedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "halfOpenProbeCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failureRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "shortCircuitRatio": {
+            "type": "number",
+            "format": "double"
+          },
+          "openTransitions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalOpenDurationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastStateChangeAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastFailureAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastFailureMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openDurationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "halfOpenMaxCalls": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
