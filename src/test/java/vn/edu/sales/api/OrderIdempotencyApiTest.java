@@ -120,9 +120,9 @@ class OrderIdempotencyApiTest extends MemberAApiTestSupport {
         assertError(outOfStock, 409, "BUSINESS_CONFLICT", "/api/orders");
         assertThat(count("SELECT COUNT(*) FROM idempotency_keys")).isZero();
 
-        mvc.perform(patch("/api/products/{id}/stock", scarce).header("Authorization", "Bearer " + admin)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"stockQuantity\":5}"))
-                .andExpect(status().isOk());
+        mvc.perform(post("/api/admin/products/{id}/inventory/adjustments", scarce).header("Authorization", "Bearer " + admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quantityChange\":4,\"note\":\"Restock\"}"))
+                .andExpect(status().isCreated());
         MvcResult retry = placeOrder(customer, key, order(scarce, 2));
 
         assertThat(retry.getResponse().getStatus()).isEqualTo(201);

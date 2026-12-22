@@ -75,8 +75,7 @@ Backend một cửa hàng: công bố sản phẩm, đặt đơn và quản lý 
 | GET | `/api/products/search` | public | Tìm kiếm sản phẩm theo từ khoá kết hợp phân trang |
 | GET | `/api/products/{id}` | public | Lấy chi tiết thông tin của 1 sản phẩm theo ID |
 | POST | `/api/products` | ADMIN | Tạo mới 1 sản phẩm (SKU, tên, mô tả, giá, tồn kho) |
-| PUT | `/api/products/{id}` | ADMIN | Cập nhật toàn bộ thông tin sản phẩm (tên, mô tả, giá, số lượng tồn) |
-| PATCH | `/api/products/{id}/stock` | ADMIN | Cập nhật nhanh số lượng tồn kho của sản phẩm |
+| PUT | `/api/products/{id}` | ADMIN | Cập nhật tên, mô tả, giá sản phẩm; bắt buộc gửi `version` vừa đọc (lệch → 409). Không sửa tồn kho |
 | DELETE | `/api/products/{id}` | ADMIN | Xoá 1 sản phẩm |
 
 ### 6.2. Giả hàng, đơn hàng và kho
@@ -97,7 +96,7 @@ Backend một cửa hàng: công bố sản phẩm, đặt đơn và quản lý 
 | GET | `/api/admin/orders/{id}` | ADMIN | Xem chi tiết thông tin bất kì đơn hàng nào theo ID |
 | PATCH | `/api/admin/orders/{id}/status` | ADMIN | Đổi trạng thái đơn (CONFIRMED, SHIPPING, COMPLETED, CANCELLED). Tuỳ chọn `expectedStatus` (lệch trạng thái hiện tại → 409 `ORDER_STATE_CHANGED`) và `reason` |
 | GET | `/api/admin/orders/{id}/history` | ADMIN | Lịch sử đổi trạng thái của đơn: ai, lúc nào, lý do |
-| GET | `/api/admin/products/{productId}/inventory` | ADMIN | Xem lịch sử biến động / xuất nhập tồn kho của 1 sản phẩm cụ thể |
+| GET | `/api/admin/products/{productId}/inventory` | ADMIN | Xem lịch sử biến động / xuất nhập tồn kho của 1 sản phẩm, mới nhất trước, phân trang `page`/`size` (tối đa 100) |
 | POST | `/api/admin/products/{productId}/inventory/adjustments` | ADMIN | Tạo phiếu điều chỉnh số lượng tồn kho ( tăng / giảm số lượng và ghi chú lý do ) |
 
 ## 7. Cài đặt và chạy

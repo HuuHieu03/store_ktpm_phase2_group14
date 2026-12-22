@@ -14,6 +14,7 @@ import vn.edu.sales.domain.model.UserStatus;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 public class ProductService {
@@ -64,24 +65,19 @@ public class ProductService {
         });
     }
 
-    public Product update(String actorEmail, Long id, String name, String description, BigDecimal price, int stockQuantity) {
+    public Product update(String actorEmail, Long id, String name, String description, BigDecimal price, Long expectedVersion) {
+        if (expectedVersion == null) {
+            throw new IllegalArgumentException("Phiên bản sản phẩm (version) là bắt buộc");
+        }
         return transactions.execute(() -> {
-            Long actorId = activeAdminId(actorEmail);
+            activeAdminId(actorEmail);
             Product existing = locked(id);
-            Product saved = productRepository.save(new Product(existing.id(), existing.sku(), name.trim(),
-                    normalizeDescription(description), price, stockQuantity, existing.status(), existing.version()));
-            recordAdjustment(existing, stockQuantity, actorId);
-            return saved;
-        });
-    }
-
-    public Product updateStock(String actorEmail, Long id, int stockQuantity) {
-        return transactions.execute(() -> {
-            Long actorId = activeAdminId(actorEmail);
-            Product existing = locked(id);
-            Product saved = productRepository.save(existing.withStock(stockQuantity));
-            recordAdjustment(existing, stockQuantity, actorId);
-            return saved;
+            if (!Objects.equals(existing.version(), expectedVersion)) {
+                throw new BusinessConflictException(
+                        "Xung đột phiên bản sản phẩm: dữ liệu đã được cập nhật bởi thao tác khác");
+            }
+            return productRepository.save(new Product(existing.id(), existing.sku(), name.trim(),
+                    normalizeDescription(description), price, existing.stockQuantity(), existing.status(), existing.version()));
         });
     }
 
@@ -102,13 +98,6 @@ public class ProductService {
     private Product locked(Long id) {
         return productRepository.findAllByIdsForUpdate(List.of(id)).stream().findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm: " + id));
-    }
-
-    private void recordAdjustment(Product existing, int nextStock, Long actorId) {
-        int difference = nextStock - existing.stockQuantity();
-        if (difference != 0) inventory.record(existing.id(), null,
-                difference > 0 ? "ADJUSTMENT_IN" : "ADJUSTMENT_OUT", difference,
-                existing.stockQuantity(), nextStock, newReference("ADJ"), "Cập nhật sản phẩm", actorId);
     }
 
     private Long activeAdminId(String email) {
