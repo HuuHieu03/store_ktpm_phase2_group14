@@ -152,7 +152,7 @@ docker compose ps
 ```
 
 Mặc định API `18081`, MySQL host `3309`; đổi `API_HOST_PORT`/`MYSQL_HOST_PORT`
-nếu cổng bận rồi thay URL tương ứng. Mở [Swagger Docker](http://localhost:18081/swagger-ui.html).
+nếu cổng bận rồi thay URL tương ứng. Bản Docker tắt Swagger; xem API ở bản H2 hoặc `docs/openapi.json` (mục 8).
 ADMIN dùng tài khoản bootstrap, không dùng ADMIN seed H2. Bootstrap chỉ tạo ADMIN
 khi `users` còn trống, nên đặt trước khi đăng ký CUSTOMER. Đổi `.env` không đổi mật khẩu
 đã lưu trong database.
@@ -170,6 +170,23 @@ Chỉ đọc danh mục được đi replica, và chỉ khi replica chậm khôn
 thấy dữ liệu mới chậm nhất khoảng 750 ms. Giỏ, đơn, tồn kho lúc đặt hàng, tài khoản và màn admin luôn đọc DB chính.
 Replica chết thì đọc DB chính; DB chính chết thì vẫn xem được sản phẩm từ replica. Tắt bằng
 `READ_REPLICA_ENABLED=false`. Chi tiết và quy trình failover ở đầu `compose.replication.yaml`.
+
+**Giới hạn thời gian chờ MySQL (INFRA-01).** MySQL chết hoặc treo thì API báo lỗi sớm thay vì treo theo. Đổi trong `.env`
+rồi chạy lại `docker compose up -d`, không cần build:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---:|---|
+| `DB_POOL_WAIT_MS` | 3000 | Chờ lấy kết nối từ pool |
+| `DB_CONNECT_TIMEOUT_MS` | 2000 | Mở một kết nối mới |
+| `DB_SOCKET_TIMEOUT_MS` | 10000 | Chờ MySQL trả lời một câu SQL; 0 là không giới hạn |
+| `ORDER_PLACEMENT_TIMEOUT` | 5s | Hạn một lần ghi đơn (đặt, huỷ, đổi trạng thái); quá hạn trả 503 |
+
+Giữ `DB_POOL_WAIT_MS` + `ORDER_PLACEMENT_TIMEOUT` + `DB_SOCKET_TIMEOUT_MS` dưới 20 giây, là lúc giao diện web ngừng chờ.
+Kiểm bằng cách tắt và treo MySQL thật trên stack tạm riêng, tự dọn khi xong (khoảng 10 phút):
+
+```bash
+python3 scripts/verify_db_timeouts.py --all
+```
 
 Workbench: Standard TCP/IP, host `127.0.0.1`, port `3309`, username/password theo
 `MYSQL_USER`/`MYSQL_PASSWORD`, schema `single_store_team`. Không phải MySQL Windows
@@ -208,7 +225,7 @@ docker compose -f compose.yaml -f compose.monitoring.yaml up --build -d --wait
   Mở file HTML rồi chọn `openapi.json.
   Hoặc mở [Swagger Editor](https://editor.swagger.io/) và import/dán JSON.
 - Swagger của ứng dụng dùng để gọi API thật. JSON sinh từ app đang chạy:
-  [H2](http://localhost:18080/v3/api-docs) / [Docker](http://localhost:18081/v3/api-docs).
+  [H2](http://localhost:18080/v3/api-docs) (bản Docker tắt đường dẫn này).
   Đối chiếu lại khi thay API.
 - Trong Swagger: `Try it out → Execute`. Login qua `POST /api/auth/login`, copy
   riêng `accessToken` vào `Authorize` (không thêm chữ Bearer); thay token khi đổi role.
