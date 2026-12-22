@@ -26,6 +26,10 @@ public class RedisProductCache implements ProductCache {
     private static final String PAGES_GEN_KEY = "product:pages:gen";
     private static final String PAGE_KEY_PREFIX = "product:page:";
     private static final String DETAIL_KEY_PREFIX = "product:detail:";
+    // Catalog details carry a per-product generation, like pages: a load that started before an
+    // invalidation writes under the old generation, where nobody reads it any more.
+    private static final String CATALOG_GEN_KEY_PREFIX = "product:catalog-detail:gen:";
+    private static final String CATALOG_DETAIL_KEY_PREFIX = "product:catalog-detail:";
 
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
@@ -158,6 +162,55 @@ public class RedisProductCache implements ProductCache {
     }
 
     @Override
+    public Optional<Product> getOrLoadCatalogDetail(Long id, Supplier<Optional<Product>> loader) {
+        if (!circuitBreaker.allowRequest()) {
+            return loader.get();
+        }
+        String key;
+        String cached;
+        try {
+            String gen = redis.opsForValue().get(CATALOG_GEN_KEY_PREFIX + id);
+            key = CATALOG_DETAIL_KEY_PREFIX + (gen == null ? "0" : gen) + ":" + id;
+            cached = redis.opsForValue().get(key);
+            circuitBreaker.recordSuccess();
+        } catch (RuntimeException ex) {
+            circuitBreaker.recordFailure(ex);
+            log.warn("Redis catalog detail cache read failed for id={}; falling back to DB", id, ex);
+            return loader.get();
+        }
+
+        if (cached != null) {
+            try {
+                return Optional.of(objectMapper.readValue(cached, Product.class));
+            } catch (JsonProcessingException ex) {
+                log.warn("Redis catalog detail cache deserialization failed for id={}; falling back to DB", id, ex);
+                return loader.get();
+            }
+        }
+
+        Optional<Product> loaded = loader.get();
+        if (loaded.isPresent()) {
+            String serialized;
+            try {
+                serialized = objectMapper.writeValueAsString(loaded.get());
+            } catch (JsonProcessingException ex) {
+                log.warn("Redis catalog detail cache serialization failed for id={}", id, ex);
+                return loaded;
+            }
+            if (circuitBreaker.allowRequest()) {
+                try {
+                    redis.opsForValue().set(key, serialized, detailTtl);
+                    circuitBreaker.recordSuccess();
+                } catch (RuntimeException ex) {
+                    circuitBreaker.recordFailure(ex);
+                    log.warn("Redis catalog detail cache write failed for id={}", id, ex);
+                }
+            }
+        }
+        return loaded;
+    }
+
+    @Override
     public void invalidatePages() {
         if (!circuitBreaker.allowRequest()) {
             return;
@@ -182,6 +235,16 @@ public class RedisProductCache implements ProductCache {
         } catch (RuntimeException ex) {
             circuitBreaker.recordFailure(ex);
             log.warn("Redis detail cache invalidation failed for id={}", productId, ex);
+        }
+        if (!circuitBreaker.allowRequest()) {
+            return;
+        }
+        try {
+            redis.opsForValue().increment(CATALOG_GEN_KEY_PREFIX + productId);
+            circuitBreaker.recordSuccess();
+        } catch (RuntimeException ex) {
+            circuitBreaker.recordFailure(ex);
+            log.warn("Redis catalog detail cache invalidation failed for id={}", productId, ex);
         }
     }
 }

@@ -71,6 +71,7 @@ class RedisProductCacheTest {
 
         verify(redis).delete("product:detail:5");
         verify(values).increment("product:pages:gen");
+        verify(values).increment("product:catalog-detail:gen:5");
     }
 
     @Test
@@ -122,5 +123,23 @@ class RedisProductCacheTest {
         assertThat(breaker.state()).isEqualTo(RedisCircuitBreaker.State.HALF_OPEN);
         assertThat(protectedCache.getOrLoadDetail(2L, Optional::empty)).contains(product);
         assertThat(breaker.state()).isEqualTo(RedisCircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void catalogDetailUsesSharedCircuitBreakerAndShortCircuitsWhenOpen() {
+        var breaker = new RedisCircuitBreaker(true, 2, Duration.ofSeconds(15), 2, Clock.systemUTC());
+        var protectedCache = new RedisProductCache(redis, objectMapper, Duration.ofSeconds(30), Duration.ofSeconds(10), breaker);
+        Product product = new Product(3L, "SKU-3", "Oolong", "Light", new BigDecimal("15.00"), 8, ProductStatus.ACTIVE, 0L);
+
+        when(values.get("product:catalog-detail:gen:3")).thenThrow(new RuntimeException("Redis timeout"));
+
+        assertThat(protectedCache.getOrLoadCatalogDetail(3L, () -> Optional.of(product))).contains(product);
+        assertThat(protectedCache.getOrLoadCatalogDetail(3L, () -> Optional.of(product))).contains(product);
+        assertThat(breaker.state()).isEqualTo(RedisCircuitBreaker.State.OPEN);
+        verify(values, times(2)).get("product:catalog-detail:gen:3");
+
+        // Once OPEN, catalog detail reads bypass Redis and go straight to the loader
+        assertThat(protectedCache.getOrLoadCatalogDetail(3L, () -> Optional.of(product))).contains(product);
+        verify(values, times(2)).get("product:catalog-detail:gen:3");
     }
 }

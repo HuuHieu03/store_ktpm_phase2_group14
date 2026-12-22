@@ -1,5 +1,6 @@
 package vn.edu.sales.application.services;
 
+import vn.edu.sales.application.port.out.ProductCatalog;
 import vn.edu.sales.application.port.out.ProductRepository;
 import vn.edu.sales.application.port.out.InventoryStore;
 import vn.edu.sales.application.port.out.TransactionRunner;
@@ -19,13 +20,21 @@ import java.util.UUID;
 
 public class ProductService {
     private final ProductRepository productRepository;
+    private final ProductCatalog catalog;
     private final InventoryStore inventory;
     private final TransactionRunner transactions;
     private final UserRepository users;
 
     public ProductService(ProductRepository productRepository, InventoryStore inventory,
                           TransactionRunner transactions, UserRepository users) {
+        this(productRepository, ProductCatalog.from(productRepository), inventory, transactions, users);
+    }
+
+    /** {@code catalog} serves the public reads ({@link #search}, {@link #getById}); writes always use the repository. */
+    public ProductService(ProductRepository productRepository, ProductCatalog catalog, InventoryStore inventory,
+                          TransactionRunner transactions, UserRepository users) {
         this.productRepository = productRepository;
+        this.catalog = catalog;
         this.inventory = inventory;
         this.transactions = transactions;
         this.users = users;
@@ -40,11 +49,11 @@ public class ProductService {
             throw new IllegalArgumentException("page phải >= 0 và size trong khoảng 1-100");
         String normalized = query == null ? "" : query.trim();
         if (normalized.length() > 100) throw new IllegalArgumentException("Từ khóa quá dài");
-        return productRepository.searchActive(normalized, page, size);
+        return catalog.searchActive(normalized, page, size);
     }
 
     public Product getById(Long id) {
-        return productRepository.findById(id)
+        return catalog.findById(id)
                 .filter(product -> product.status() == ProductStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm: " + id));
     }
