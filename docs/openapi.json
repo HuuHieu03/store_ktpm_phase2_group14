@@ -2755,6 +2755,12 @@
             },
             "nullable": true,
             "description": "Lỗi validation theo tên trường; null hoặc có thể không xuất hiện khi không áp dụng."
+          },
+          "requestId": {
+            "type": "string",
+            "nullable": true,
+            "example": "e6807533e7c40fd74479cceeb00d2f17",
+            "description": "Mã tra cứu của request (OBS-01), bằng header X-Request-Id của response. Tìm mã này trong log Nginx và log BE để biết request đi vào BE nào và xảy ra gì."
           }
         }
       },
@@ -2845,8 +2851,14 @@
               "code": "INVALID_REQUEST",
               "message": "Dữ liệu/tham số không hợp lệ (400).",
               "path": "/api/orders",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
           }
         }
       },
@@ -2863,8 +2875,14 @@
               "code": "UNAUTHORIZED",
               "message": "Chưa xác thực, JWT sai/hết hạn hoặc thông tin đăng nhập sai (401).",
               "path": "/api/orders",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
           }
         }
       },
@@ -2881,8 +2899,14 @@
               "code": "FORBIDDEN",
               "message": "Đã đăng nhập nhưng không đúng role (403).",
               "path": "/api/orders",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
           }
         }
       },
@@ -2899,8 +2923,14 @@
               "code": "RESOURCE_NOT_FOUND",
               "message": "Không tồn tại, sản phẩm INACTIVE khi đọc công khai, hoặc đơn không thuộc khách hàng (404).",
               "path": "/api/orders",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
           }
         }
       },
@@ -2917,8 +2947,14 @@
               "code": "BUSINESS_CONFLICT",
               "message": "Xung đột nghiệp vụ/dữ liệu/cạnh tranh (409).",
               "path": "/api/orders",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
           }
         }
       },
@@ -2935,8 +2971,14 @@
               "code": "DATABASE_ERROR",
               "message": "Không thể truy cập database (500).",
               "path": "/api/orders",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
+          }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
           }
         }
       },
@@ -2949,6 +2991,9 @@
               "type": "integer",
               "example": 1
             }
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
           }
         },
         "content": {
@@ -2962,7 +3007,8 @@
               "code": "SERVICE_BUSY",
               "message": "Hệ thống đang bận, yêu cầu chưa được thực hiện; vui lòng gửi lại sau",
               "path": "/api/orders/1/cancel",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
           }
         }
@@ -2980,9 +3026,24 @@
               "code": "IDEMPOTENCY_KEY_REUSED",
               "message": "Idempotency-Key này đã được dùng cho một yêu cầu khác; hãy tạo key mới",
               "path": "/api/orders",
-              "fields": null
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
             }
           }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          }
+        }
+      }
+    },
+    "headers": {
+      "X-Request-Id": {
+        "description": "Mã tra cứu của request (OBS-01), có trên mọi response. Qua Nginx: mã do Nginx sinh (32 ký tự hex), giá trị client gửi bị thay. Gọi thẳng BE: giữ mã client nếu dài 1-64 ký tự [A-Za-z0-9_-], không thì BE tự sinh.",
+        "schema": {
+          "type": "string",
+          "example": "e6807533e7c40fd74479cceeb00d2f17"
         }
       }
     }

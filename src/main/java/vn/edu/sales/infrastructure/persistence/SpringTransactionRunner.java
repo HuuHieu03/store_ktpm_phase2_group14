@@ -1,5 +1,7 @@
 package vn.edu.sales.infrastructure.persistence;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -21,9 +23,22 @@ public class SpringTransactionRunner implements TransactionRunner {
 
     private final TransactionTemplate transactionTemplate;
     private final Map<Integer, TransactionTemplate> timedTemplates = new ConcurrentHashMap<>();
+    private final Counter noConnection;
+    private final Counter deadline;
 
-    public SpringTransactionRunner(TransactionTemplate transactionTemplate) {
+    public SpringTransactionRunner(TransactionTemplate transactionTemplate, MeterRegistry registry) {
         this.transactionTemplate = transactionTemplate;
+        // Every write turned into 503 SERVICE_BUSY by the deadline (OBS-01, O-8): no connection in time, or the
+        // transaction/statement ran out of time (typically stuck behind a hot row lock).
+        this.noConnection = timeouts(registry, "no_connection");
+        this.deadline = timeouts(registry, "deadline");
+    }
+
+    private static Counter timeouts(MeterRegistry registry, String reason) {
+        return Counter.builder("store.tx.timeouts")
+                .description("Timed write transactions turned into 503 SERVICE_BUSY")
+                .tag("reason", reason)
+                .register(registry);
     }
 
     @Override
@@ -45,9 +60,13 @@ public class SpringTransactionRunner implements TransactionRunner {
         try {
             return template.execute(status -> work.get());
         } catch (CannotCreateTransactionException exception) {
+            noConnection.increment();
             throw new ServiceBusyException(BUSY_MESSAGE);
         } catch (RuntimeException exception) {
-            if (isTimeout(exception)) throw new ServiceBusyException(BUSY_MESSAGE);
+            if (isTimeout(exception)) {
+                deadline.increment();
+                throw new ServiceBusyException(BUSY_MESSAGE);
+            }
             throw exception;
         }
     }

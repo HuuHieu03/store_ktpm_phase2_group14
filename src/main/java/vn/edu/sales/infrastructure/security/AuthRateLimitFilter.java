@@ -3,12 +3,16 @@ package vn.edu.sales.infrastructure.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Metrics;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +30,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class AuthRateLimitFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(AuthRateLimitFilter.class);
+    /** Same logger and line as {@code api.system.common.ApiErrorRecorder}, which this layer may not import. */
+    private static final Logger errorLog = LoggerFactory.getLogger("vn.edu.sales.api.errors");
+    /** Same MDC key as {@code api.system.common.RequestIdFilter.MDC_KEY}. */
+    private static final String REQUEST_ID_MDC_KEY = "requestId";
     private static final int TOO_MANY_REQUESTS = 429;
     private static final String REDIS_PREFIX = "rate:auth:";
 
@@ -37,6 +45,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private final boolean redisEnabled;
     private final StringRedisTemplate redis;
     private final Cache<String, AtomicInteger> counters;
+    private final Counter rejected;
+    private final Counter redisFallbacks;
 
     public AuthRateLimitFilter(
             boolean enabled,
@@ -53,9 +63,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             @Value("${app.auth-rate-limit.window:1m}") Duration window,
             ObjectMapper objectMapper,
             @Value("${app.redis.enabled:false}") boolean redisEnabled,
-            ObjectProvider<StringRedisTemplate> redisProvider) {
+            ObjectProvider<StringRedisTemplate> redisProvider,
+            MeterRegistry registry) {
         this(enabled, maxRequests, window, objectMapper, redisEnabled,
-                redisProvider != null ? redisProvider.getIfAvailable() : null);
+                redisProvider != null ? redisProvider.getIfAvailable() : null, registry);
     }
 
     AuthRateLimitFilter(
@@ -65,6 +76,25 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             ObjectMapper objectMapper,
             boolean redisEnabled,
             StringRedisTemplate redis) {
+        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, Metrics.globalRegistry);
+    }
+
+    AuthRateLimitFilter(
+            boolean enabled,
+            int maxRequests,
+            Duration window,
+            ObjectMapper objectMapper,
+            boolean redisEnabled,
+            StringRedisTemplate redis,
+            MeterRegistry registry) {
+        this.rejected = Counter.builder("store.api.errors")
+                .description("Error responses by ApiError code")
+                .tags("code", "TOO_MANY_REQUESTS", "status", String.valueOf(TOO_MANY_REQUESTS))
+                .register(registry);
+        this.redisFallbacks = Counter.builder("store.redis.fallback")
+                .description("Redis calls that failed and fell back to a local substitute")
+                .tag("component", "rate_limit")
+                .register(registry);
         this.enabled = enabled;
         this.maxRequests = Math.max(1, maxRequests);
         this.window = window;
@@ -105,6 +135,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             body.put("message", "Quá nhiều yêu cầu xác thực; vui lòng thử lại sau");
             body.put("path", request.getRequestURI());
             body.put("fields", null);
+            body.put("requestId", MDC.get(REQUEST_ID_MDC_KEY));
+            rejected.increment();
+            errorLog.info("status={} code={} method={} path={}", TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS",
+                    request.getMethod(), request.getRequestURI());
             objectMapper.writeValue(response.getWriter(), body);
             return;
         }
@@ -121,6 +155,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 }
                 return count != null && count > maxRequests;
             } catch (RuntimeException ex) {
+                redisFallbacks.increment();
                 log.warn("Redis rate limit failed; falling back to local counter", ex);
             }
         }

@@ -1,5 +1,6 @@
 package vn.edu.sales.infrastructure.security;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import vn.edu.sales.domain.exception.ServiceBusyException;
@@ -91,6 +92,8 @@ class BcryptPasswordHasherBulkheadTest {
         };
 
         var hasher = new BcryptPasswordHasher(encoder, 1, Duration.ofMillis(30));
+        var registry = new SimpleMeterRegistry();
+        hasher.bindTo(registry);
         try (var pool = Executors.newFixedThreadPool(2)) {
             Future<String> holder = pool.submit(() -> hasher.hash("secret"));
             assertTrue(inside.await(5, TimeUnit.SECONDS));
@@ -102,6 +105,11 @@ class BcryptPasswordHasherBulkheadTest {
 
         assertEquals(1L, hasher.bulkheadStats().acquiredCount());
         assertEquals(1L, hasher.bulkheadStats().rejectedCount());
+        // OBS-01, AC-6 (O-5): the same numbers reach the metrics, and the permit is free again.
+        assertEquals(1.0, registry.get("store.auth.bulkhead.calls").tag("result", "rejected").functionCounter().count());
+        assertEquals(1.0, registry.get("store.auth.bulkhead.calls").tag("result", "acquired").functionCounter().count());
+        assertEquals(1.0, registry.get("store.auth.bulkhead.available").gauge().value());
+        assertTrue(registry.get("store.auth.bulkhead.wait").functionCounter().count() >= 0);
     }
 
     @Test
