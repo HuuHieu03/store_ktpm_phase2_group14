@@ -73,6 +73,42 @@
         }
       }
     },
+    "/api/admin/metrics/redis-circuit-breaker": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "redisCircuitBreakerMetrics",
+        "summary": "Xem trạng thái và metrics của Redis Circuit Breaker",
+        "description": "Quyền: ADMIN. Trả snapshot trạng thái hiện tại của circuit breaker dùng chung cho Redis trên instance phục vụ request.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-roles": [
+          "ADMIN"
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedisCircuitBreakerMetricsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -579,7 +615,7 @@
                 "name": "Sản phẩm cập nhật",
                 "description": "Demo",
                 "price": 120000,
-                "stockQuantity": 15
+                "version": 0
               }
             }
           }
@@ -636,86 +672,14 @@
         ]
       }
     },
-    "/api/products/{id}/stock": {
-      "patch": {
-        "tags": [
-          "Products"
-        ],
-        "operationId": "setStock",
-        "summary": "Đặt số tồn tuyệt đối",
-        "description": "Quyền: ADMIN. Ghi lịch sử theo chênh lệch thực tế; không phải cộng thêm stockQuantity.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-roles": [
-          "ADMIN"
-        ],
-        "responses": {
-          "200": {
-            "description": "Thành công.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProductResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/DatabaseError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateStockRequest"
-              },
-              "example": {
-                "stockQuantity": 15
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/admin/products/{productId}/inventory": {
       "get": {
         "tags": [
           "Inventory"
         ],
         "operationId": "inventoryHistory",
-        "summary": "Xem lịch sử kho",
-        "description": "Quyền: ADMIN. Toàn bộ lịch sử, chưa phân trang; createdAt ASC, id ASC.",
+        "summary": "Xem lịch sử kho (phân trang)",
+        "description": "Quyền: ADMIN. Lịch sử biến động kho phân trang, sắp xếp mới nhất trước (createdAt DESC, id DESC).",
         "security": [
           {
             "bearerAuth": []
@@ -730,9 +694,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/InventoryMovement"
+                  "type": "object",
+                  "required": ["items", "page", "size", "totalElements", "totalPages"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InventoryMovement"
+                      }
+                    },
+                    "page": { "type": "integer", "format": "int32" },
+                    "size": { "type": "integer", "format": "int32" },
+                    "totalElements": { "type": "integer", "format": "int64" },
+                    "totalPages": { "type": "integer", "format": "int32" }
                   }
                 }
               }
@@ -762,6 +736,29 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
             }
           }
         ]
@@ -2168,7 +2165,7 @@
         "required": [
           "name",
           "price",
-          "stockQuantity"
+          "version"
         ],
         "properties": {
           "name": {
@@ -2190,24 +2187,10 @@
             "multipleOf": 0.01,
             "example": 120000
           },
-          "stockQuantity": {
+          "version": {
             "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "UpdateStockRequest": {
-        "type": "object",
-        "required": [
-          "stockQuantity"
-        ],
-        "properties": {
-          "stockQuantity": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0,
-            "description": "Số tồn mới tuyệt đối, không phải lượng cộng thêm."
+            "format": "int64",
+            "description": "Phiên bản lạc quan hiện tại của sản phẩm để chống ghi đè đồng thời."
           }
         }
       },
@@ -2785,6 +2768,116 @@
           "stage": {
             "type": "string",
             "example": "base"
+          }
+        }
+      },
+      "RedisCircuitBreakerMetricsResponse": {
+        "type": "object",
+        "required": [
+          "instance",
+          "circuitBreaker"
+        ],
+        "properties": {
+          "instance": {
+            "type": "string",
+            "example": "api-1"
+          },
+          "circuitBreaker": {
+            "$ref": "#/components/schemas/CircuitBreakerSnapshot"
+          }
+        }
+      },
+      "CircuitBreakerSnapshot": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "state",
+          "totalCalls",
+          "successCount",
+          "failureCount",
+          "shortCircuitedCount",
+          "halfOpenProbeCount",
+          "failureRate",
+          "shortCircuitRatio",
+          "openTransitions",
+          "totalOpenDurationMs",
+          "failureThreshold",
+          "openDurationMs",
+          "halfOpenMaxCalls"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "CLOSED",
+              "OPEN",
+              "HALF_OPEN"
+            ]
+          },
+          "totalCalls": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "successCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failureCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shortCircuitedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "halfOpenProbeCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failureRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "shortCircuitRatio": {
+            "type": "number",
+            "format": "double"
+          },
+          "openTransitions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalOpenDurationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastStateChangeAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastFailureAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastFailureMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "failureThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openDurationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "halfOpenMaxCalls": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

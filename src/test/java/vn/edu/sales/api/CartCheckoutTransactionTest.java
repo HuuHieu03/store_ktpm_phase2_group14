@@ -273,6 +273,8 @@ class CartCheckoutTransactionTest {
             }
         }
         @Override public List<Movement> byProduct(Long productId) { return inventory.byProduct(productId); }
+        @Override public MovementPage byProduct(Long productId, int page, int size) { return inventory.byProduct(productId, page, size); }
+        @Override public java.util.Optional<Movement> findByReferenceCode(String referenceCode) { return inventory.findByReferenceCode(referenceCode); }
         @Override public void record(Long productId, Long orderId, String type, int change, int before,
                                      int after, String reference, String note, Long actor) {
             inventory.record(productId, orderId, type, change, before, after, reference, note, actor);

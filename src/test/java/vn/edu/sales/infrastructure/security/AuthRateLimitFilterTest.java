@@ -92,7 +92,7 @@ class AuthRateLimitFilterTest {
 
         assertThat(res.getStatus()).isEqualTo(200);
         verify(chain).doFilter(any(), any());
-        assertThat(registry.get("store.redis.fallback").tag("component", "rate_limit").counter().count())
+        assertThat(registry.get("store.redis.fallback").tags("component", "rate_limit", "reason", "error").counter().count())
                 .isEqualTo(1);
     }
 

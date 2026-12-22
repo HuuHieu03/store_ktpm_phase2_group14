@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 public class CaffeineProductCache implements ProductCache, MeterBinder {
     private final Cache<PageKey, ProductPage> pages;
     private final Cache<DetailKey, Product> details;
+    private final Cache<DetailKey, Product> catalogDetails;
     private final AtomicLong pageGeneration = new AtomicLong();
     private final ConcurrentMap<Long, AtomicLong> detailGenerations = new ConcurrentHashMap<>();
 
@@ -33,6 +34,7 @@ public class CaffeineProductCache implements ProductCache, MeterBinder {
             @Value("${app.product-cache.maximum-size:1000}") long maximumSize) {
         this.pages = Caffeine.newBuilder().expireAfterWrite(pageTtl).maximumSize(maximumSize).recordStats().build();
         this.details = Caffeine.newBuilder().expireAfterWrite(ttl).maximumSize(maximumSize).recordStats().build();
+        this.catalogDetails = Caffeine.newBuilder().expireAfterWrite(ttl).maximumSize(maximumSize).build();
     }
 
     @Override
@@ -49,6 +51,13 @@ public class CaffeineProductCache implements ProductCache, MeterBinder {
     }
 
     @Override
+    public Optional<Product> getOrLoadCatalogDetail(Long id, Supplier<Optional<Product>> loader) {
+        long gen = detailGeneration(id);
+        return Optional.ofNullable(catalogDetails.get(new DetailKey(gen, id),
+                ignored -> loader.get().orElse(null)));
+    }
+
+    @Override
     public void invalidatePages() {
         pageGeneration.incrementAndGet();
         pages.invalidateAll();
@@ -59,6 +68,7 @@ public class CaffeineProductCache implements ProductCache, MeterBinder {
         if (productId == null) return;
         long newGen = detailGenerations.computeIfAbsent(productId, ignored -> new AtomicLong()).incrementAndGet();
         details.invalidate(new DetailKey(newGen - 1, productId));
+        catalogDetails.invalidate(new DetailKey(newGen - 1, productId));
     }
 
     /** Hit/miss per region for monitoring (OBS-01, O-6); same names and tags as the Redis cache. */

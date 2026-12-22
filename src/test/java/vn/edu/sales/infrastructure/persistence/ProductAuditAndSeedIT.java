@@ -10,6 +10,7 @@ import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 import vn.edu.sales.application.port.out.InventoryStore;
 import vn.edu.sales.application.port.out.UserRepository;
+import vn.edu.sales.application.services.InventoryService;
 import vn.edu.sales.application.services.ProductService;
 import vn.edu.sales.domain.model.Product;
 import vn.edu.sales.domain.model.ProductStatus;
@@ -46,6 +47,9 @@ class ProductAuditAndSeedIT {
 
     @Autowired
     private ProductService productService;
+
+    @Autowired
+    private InventoryService inventoryService;
 
     @Autowired
     private InventoryStore inventoryStore;
@@ -102,11 +106,10 @@ class ProductAuditAndSeedIT {
         assertThat(inventoryStore.byProduct(zeroStockProduct.id())).isEmpty();
 
         productService.update(adminActor.email(), created.id(), "Bàn phím cơ Audit (Đã sửa)",
-                "Mô tả mới", new BigDecimal("550000"), 20);
+                "Mô tả mới", new BigDecimal("550000"), created.version());
         assertThat(inventoryStore.byProduct(created.id())).hasSize(1);
 
-        productService.update(adminActor.email(), created.id(), "Bàn phím cơ Audit (Tăng tồn)",
-                "Mô tả mới", new BigDecimal("550000"), 25);
+        inventoryService.adjust(adminActor.email(), created.id(), 5, "Nhập thêm kho");
         movements = inventoryStore.byProduct(created.id());
         assertThat(movements).hasSize(2);
         InventoryStore.Movement adjIn = movements.get(1);
@@ -116,10 +119,7 @@ class ProductAuditAndSeedIT {
         assertThat(adjIn.stockAfter()).isEqualTo(25);
         assertThat(adjIn.actorUserId()).isEqualTo(adminActor.id());
 
-        productService.updateStock(adminActor.email(), created.id(), 25);
-        assertThat(inventoryStore.byProduct(created.id())).hasSize(2);
-
-        productService.updateStock(adminActor.email(), created.id(), 17);
+        inventoryService.adjust(adminActor.email(), created.id(), -8, "Xuất điều chỉnh kho");
         movements = inventoryStore.byProduct(created.id());
         assertThat(movements).hasSize(3);
         InventoryStore.Movement adjOut = movements.get(2);

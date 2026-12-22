@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `obs` | `obs_hotspot`.
+   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -96,6 +96,85 @@ mua chung 1 SKU với `obs_hotspot`). Trước mỗi pha runner khởi động l
 Prometheus, ghi `{pha}_metrics.csv`. Cuối phiên runner ghi `OBS_REPORT.md`: mỗi cặp off/on so p95, RPS và CPU API
 với ngưỡng 5%. Chạy lại báo cáo: `python3 performance/obs_report.py <thư mục kết quả>`. Đặt `LOAD_SCRAPE_METRICS=1`
 để hỏi số đo ở mọi pha của kịch bản khác.
+## Kịch bản replication (L9: MySQL master–slave + backup)
+
+`SCENARIO = 'replication'`. Runner biến MySQL apt (cổng 3306) thành primary có binlog + GTID, rồi dựng thêm
+một `mysqld` thứ hai trong chính session làm replica (cổng 3307, `super_read_only`, chép bất đồng bộ,
+`SOURCE_AUTO_POSITION=1`). Replica được dựng **trước** khi tạo schema nên chép đủ database, user và mọi dòng.
+API chỉ đọc/ghi primary, giống `compose.replication.yaml`.
+
+| Pha | Users | Giây | Locustfile | Đo gì |
+|---|---:|---:|---|---|
+| repl_mixed_100 | 100 | 90 | `locustfile.py` (60/15/10/10/5) | Độ trễ replica, checksum mọi bảng primary = replica |
+| repl_hotspot_100 | 100 | 60 | `locustfile_hotspot.py` | Độ trễ khi ghi dồn; toàn vẹn kho SKU nóng trên **cả hai** server |
+| backup_off_30 | 30 | 60 | `locustfile.py` | Mốc p95 không backup |
+| backup_on_30 | 30 | 60 | `locustfile.py` | Cùng tải, `mysqldump` chạy liên tục trên replica; sau pha thử khôi phục bản dump |
+| failover_30 | 30 | 120 | `locustfile_failover.py` | Giây thứ 40 `kill -9` primary, nâng replica, restart API trỏ sang 3307: RTO, số đơn 201 bị mất (RPO), toàn vẹn kho |
+
+- **Độ trễ:** runner ghi một mốc mới vào `repl_probe.heartbeat` trên primary mỗi 100 ms (nhớ lúc gửi), mỗi
+  500 ms đọc mốc trên replica. Trễ = mốc cũ nhất replica chưa áp dụng đã chờ bao lâu; 0 = replica đã có mốc mới
+  nhất → `{pha}_replication.csv`.
+- **Khôi phục:** dump replica lúc không tải, nạp vào schema `restore_check` trên primary với
+  `sql_log_bin=0` (không chép sang replica), so `CHECKSUM TABLE`, rồi xoá.
+- **Nâng replica:** dừng nhận binlog (`STOP REPLICA IO_THREAD`), chờ replica áp dụng hết relay log đã nhận, rồi
+  mới `RESET REPLICA ALL` và tắt `read_only`. `RESET` xoá relay log: lần chạy Kaggle đầu (commit `e388048`)
+  reset ngay khi replica đang chậm khoảng 3 s nên mất 210 đơn đã trả 201. Runner ghi số giao dịch còn tồn đọng
+  lúc nâng và thời gian áp dụng nốt.
+- **Failover:** mỗi đơn 201 được ghi vào `failover_30_acks.tsv` (id, thời điểm). Ngay sau khi nâng, trước khi
+  API mới ghi gì, runner chụp danh sách mã đơn trên replica rồi đếm các đơn API cũ đã trả 201 mà replica không có
+  (đếm sau thì sai, vì primary mới cấp lại đúng các mã đã mất). Mã đơn trả 201 hai lần cũng được đếm riêng làm
+  bằng chứng thứ hai. RTO tính tới đơn 201 đầu tiên của API mới. Chép bất đồng bộ nên số đơn mất vẫn có thể > 0
+  (primary chết trước khi gửi binlog); đó là kết quả cần báo cáo. Log API sau failover ở
+  `api_after_failover.log`, log replica ở `replica_mysqld.log`.
+- `LOAD_SMOKE_ONLY=1` vẫn chạy **đủ 5 pha** nhưng ngắn (10 user, 25 s; failover 45 s, kill ở giây 15) để thử
+  khả thi cả bước failover.
+- Giới hạn: hai `mysqld`, API và Locust chung một máy Kaggle; độ trễ và RTO chỉ cho xu hướng, không phải số của
+  hai máy thật nối mạng. Failover làm tay bằng script (không tự động).
+
+Kiểm tra trên Docker local (không cần Kaggle):
+
+```bash
+docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
+python3 scripts/verify_replication.py              # replication, chặn ghi, checksum, backup + khôi phục
+# Diễn tập mất primary (đổi stack đang chạy). Script ghi 5 user/giây, vượt giới hạn đăng ký 20/phút,
+# nên stack phải chạy với AUTH_RATE_LIMIT_ENABLED=false (thêm vào .env rồi `up` lại):
+python3 scripts/verify_replication.py --failover
+# hoặc cho replica chậm 10 s trước khi giết primary, để thấy bước nâng áp dụng nốt relay log:
+python3 scripts/verify_replication.py --failover --replica-lag 10
+```
+
+## Kịch bản read_replica (L9 phần 2: replica phục vụ đọc danh mục)
+
+`SCENARIO = 'read_replica'`. Dựng primary + replica như kịch bản replication, rồi chạy từng cặp pha với cùng tải,
+tắt rồi bật đọc danh mục từ replica (`READ_REPLICA_ENABLED`; runner khởi động lại API để đổi). Spec:
+`specs/L9-read-replica/spec.md` (chỉ có ở máy nhóm).
+
+| Pha | Users | Giây | Replica | Locustfile | Đo gì |
+|---|---:|---:|---|---|---|
+| mixed_off_100 / mixed_on_100 | 100 | 90 | tắt / bật | `locustfile.py` | AC-9: SELECT danh mục chạy trên server nào, CPU từng `mysqld`, p95 |
+| degraded_on_30 / degraded_off_30 | 30 | 90 | bật / tắt | `locustfile_degraded.py` | AC-7: giây 30 `kill -9` primary, giây 60 bật lại; tỉ lệ GET danh mục thành công trong khoảng mất primary |
+| busy_off_30 / busy_on_30 | 30 | 90 | tắt / bật | `locustfile_busy.py` | AC-10: thêm 50.000 sản phẩm `SEED-`, ghim primary vào 1 lõi, replica 1 lõi; 20 user tìm kiếm từ khoá luôn đổi + 10 user đặt hàng; so p95 `POST /api/orders` |
+
+- **Đếm SELECT:** `performance_schema.events_statements_summary_by_digest` trên từng server, reset ngay trước pha,
+  đọc ngay khi Locust dừng. "Danh mục" = tìm kiếm (trang + đếm) và chi tiết sản phẩm; câu đọc `products` của luồng
+  đặt hàng (`id IN (...)`, `FOR UPDATE`, đọc lại `stock_quantity`) đếm riêng. `metadata.json` giữ 8 digest nhiều nhất
+  mỗi server để kiểm lại cách phân loại.
+- **Khoảng mất primary:** `locustfile_degraded.py` ghi từng request vào `degraded_*_events.tsv`; runner tính tỉ lệ
+  thành công trong `[kill, bật lại]`. Primary được bật lại bằng `mysqld` trực tiếp (Ubuntu `mysqld_safe` từ chối chạy
+  khi replica đang chạy); sau pha runner so checksum hai server.
+- **Ghim CPU** cho mọi luồng của tiến trình (`/proc/<pid>/task`), bỏ ghim sau pha. Dưới 4 CPU thì không ghim, báo cáo
+  ghi rõ.
+- `LOAD_SMOKE_ONLY=1`: đủ 6 pha, 10 user, 30 s, mất primary từ giây 10 tới 20, 5.000 sản phẩm `SEED-`.
+- Giới hạn: hai `mysqld`, API, Locust chung một máy; ghim CPU chỉ mô phỏng "DB chính trên máy riêng". Pha sau dùng
+  dữ liệu nhiều hơn pha trước; mỗi cặp tắt/bật chạy liền nhau để so sánh công bằng nhất có thể.
+
+Kiểm tra trên Docker local (MySQL 8.4, 2 BE + Nginx + Redis), AC-1 đến AC-6:
+
+```bash
+# .env: AUTH_RATE_LIMIT_ENABLED=false (script đăng ký + đăng nhập 100 lần)
+docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
+python3 scripts/verify_read_replica.py
+```
 
 **Commit minh chứng:** `.gitignore` có `*.log`, nên `api.log` và `*_locust.log` phải thêm bằng
 `git add -f performance/results/<run>/*.log`; nếu không, thư mục results sẽ thiếu log.

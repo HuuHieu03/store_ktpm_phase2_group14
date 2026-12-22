@@ -113,6 +113,24 @@ app:
     window: ${AUTH_RATE_LIMIT_WINDOW:1m}
   redis:
     enabled: ${REDIS_ENABLED:false}
+    circuit-breaker:
+      enabled: ${REDIS_CB_ENABLED:true}
+      failure-threshold: ${REDIS_CB_FAILURE_THRESHOLD:5}
+      open-duration: ${REDIS_CB_OPEN_DURATION:15s}
+      half-open-max-calls: ${REDIS_CB_HALF_OPEN_MAX_CALLS:3}
+  # Public catalog reads (product list/search/detail) from a MySQL read replica (spec L9). Everything else keeps
+  # reading the primary. Needs GTID replication; without it, or with H2, reads stay on the primary.
+  read-replica:
+    enabled: ${READ_REPLICA_ENABLED:false}
+    url: ${READ_REPLICA_URL:}
+    # Replica used only while at most this far behind; the cache is invalidated again after fence-delay.
+    # Must hold: max-lag < fence-delay < 1s (the staleness bound of the spec).
+    max-lag: ${READ_REPLICA_MAX_LAG:500ms}
+    fence-delay: ${READ_REPLICA_FENCE_DELAY:750ms}
+    probe-interval: ${READ_REPLICA_PROBE_INTERVAL:200ms}
+    query-timeout: ${READ_REPLICA_QUERY_TIMEOUT:10s}
+    connect-timeout: ${READ_REPLICA_CONNECT_TIMEOUT:250ms}
+    pool-size: ${READ_REPLICA_POOL_SIZE:10}
   instance-id: ${INSTANCE_ID:local}
   health:
     # Readiness follows a background database check (OBS-01): one SELECT 1 per interval on a pool of its own,

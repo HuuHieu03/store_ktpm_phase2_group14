@@ -19,6 +19,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import vn.edu.sales.infrastructure.redis.RedisCircuitBreaker;
+import vn.edu.sales.infrastructure.redis.RedisFallbackCounter;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -44,16 +46,17 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper;
     private final boolean redisEnabled;
     private final StringRedisTemplate redis;
+    private final RedisCircuitBreaker circuitBreaker;
     private final Cache<String, AtomicInteger> counters;
     private final Counter rejected;
-    private final Counter redisFallbacks;
+    private final RedisFallbackCounter redisFallbacks;
 
     public AuthRateLimitFilter(
             boolean enabled,
             int maxRequests,
             Duration window,
             ObjectMapper objectMapper) {
-        this(enabled, maxRequests, window, objectMapper, false, (StringRedisTemplate) null);
+        this(enabled, maxRequests, window, objectMapper, false, null, new RedisCircuitBreaker(), Metrics.globalRegistry);
     }
 
     @Autowired
@@ -64,9 +67,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             ObjectMapper objectMapper,
             @Value("${app.redis.enabled:false}") boolean redisEnabled,
             ObjectProvider<StringRedisTemplate> redisProvider,
+            ObjectProvider<RedisCircuitBreaker> circuitBreakerProvider,
             MeterRegistry registry) {
         this(enabled, maxRequests, window, objectMapper, redisEnabled,
-                redisProvider != null ? redisProvider.getIfAvailable() : null, registry);
+                redisProvider != null ? redisProvider.getIfAvailable() : null,
+                circuitBreakerProvider != null ? circuitBreakerProvider.getIfAvailable() : null,
+                registry);
     }
 
     AuthRateLimitFilter(
@@ -76,7 +82,19 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             ObjectMapper objectMapper,
             boolean redisEnabled,
             StringRedisTemplate redis) {
-        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, Metrics.globalRegistry);
+        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, new RedisCircuitBreaker(),
+                Metrics.globalRegistry);
+    }
+
+    AuthRateLimitFilter(
+            boolean enabled,
+            int maxRequests,
+            Duration window,
+            ObjectMapper objectMapper,
+            boolean redisEnabled,
+            StringRedisTemplate redis,
+            RedisCircuitBreaker circuitBreaker) {
+        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, circuitBreaker, Metrics.globalRegistry);
     }
 
     AuthRateLimitFilter(
@@ -87,14 +105,23 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             boolean redisEnabled,
             StringRedisTemplate redis,
             MeterRegistry registry) {
+        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, new RedisCircuitBreaker(), registry);
+    }
+
+    AuthRateLimitFilter(
+            boolean enabled,
+            int maxRequests,
+            Duration window,
+            ObjectMapper objectMapper,
+            boolean redisEnabled,
+            StringRedisTemplate redis,
+            RedisCircuitBreaker circuitBreaker,
+            MeterRegistry registry) {
         this.rejected = Counter.builder("store.api.errors")
                 .description("Error responses by ApiError code")
                 .tags("code", "TOO_MANY_REQUESTS", "status", String.valueOf(TOO_MANY_REQUESTS))
                 .register(registry);
-        this.redisFallbacks = Counter.builder("store.redis.fallback")
-                .description("Redis calls that failed and fell back to a local substitute")
-                .tag("component", "rate_limit")
-                .register(registry);
+        this.redisFallbacks = new RedisFallbackCounter(registry, "rate_limit");
         this.enabled = enabled;
         this.maxRequests = Math.max(1, maxRequests);
         this.window = window;
@@ -102,6 +129,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         this.objectMapper = objectMapper;
         this.redisEnabled = redisEnabled;
         this.redis = redis;
+        this.circuitBreaker = circuitBreaker != null ? circuitBreaker : new RedisCircuitBreaker();
         this.counters = Caffeine.newBuilder()
                 .expireAfterWrite(window)
                 .maximumSize(100_000)
@@ -146,16 +174,23 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     }
 
     private boolean incrementAndCheckExceeded(String key) {
-        if (redisEnabled && redis != null) {
+        boolean useRedis = redisEnabled && redis != null;
+        if (useRedis && !circuitBreaker.allowRequest()) {
+            redisFallbacks.circuitOpen();
+            useRedis = false;
+        }
+        if (useRedis) {
             try {
                 String redisKey = REDIS_PREFIX + key;
                 Long count = redis.opsForValue().increment(redisKey);
                 if (count != null && count == 1L) {
                     redis.expire(redisKey, window);
                 }
+                circuitBreaker.recordSuccess();
                 return count != null && count > maxRequests;
             } catch (RuntimeException ex) {
-                redisFallbacks.increment();
+                circuitBreaker.recordFailure(ex);
+                redisFallbacks.error();
                 log.warn("Redis rate limit failed; falling back to local counter", ex);
             }
         }
