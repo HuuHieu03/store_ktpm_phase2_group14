@@ -50,7 +50,7 @@ public class ApplicationBeanConfig {
                               UserRepository userRepository, TransactionRunner transactionRunner,
                               InventoryStore inventoryStore, OrderSearchStore orderSearchStore,
                               IdempotencyStore idempotencyStore, FlashSaleService sales,
-                              @Value("${app.order.placement-timeout:10s}") Duration placementTimeout) {
+                              @Value("${app.order.placement-timeout:5s}") Duration placementTimeout) {
         return new OrderService(orderRepository, productRepository, userRepository,
                 transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, sales, placementTimeout);
     }
@@ -59,7 +59,7 @@ public class ApplicationBeanConfig {
     OrderStatusService orderStatusService(OrderRepository orderRepository, ProductRepository productRepository,
                                           UserRepository userRepository, TransactionRunner transactionRunner,
                                           InventoryStore inventoryStore, OrderStatusHistoryStore historyStore, FlashSaleStore sales,
-                                          @Value("${app.order.placement-timeout:10s}") Duration timeout) {
+                                          @Value("${app.order.placement-timeout:5s}") Duration timeout) {
         return new OrderStatusService(orderRepository, productRepository, userRepository,
                 transactionRunner, inventoryStore, historyStore, sales, timeout);
     }

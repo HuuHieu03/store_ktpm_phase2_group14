@@ -1053,7 +1053,7 @@
         ],
         "operationId": "checkout",
         "summary": "Tạo đơn từ toàn bộ giỏ",
-        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
+        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 5 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
         "security": [
           {
             "bearerAuth": []
@@ -1179,7 +1179,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Đặt đơn trực tiếp",
-        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 10 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
+        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 5 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
         "security": [
           {
             "bearerAuth": []
@@ -1488,7 +1488,7 @@
         ],
         "operationId": "cancelMyOrder",
         "summary": "Hủy đơn PENDING của mình",
-        "description": "Quyền: CUSTOMER. Chỉ hủy được đơn PENDING của mình; hoàn kho và ghi SALE_REVERSAL cùng transaction. Idempotent: hủy lại đơn đã CANCELLED trả 200 cùng đơn đó, không hoàn kho lần hai (gửi lại an toàn sau timeout). Đơn đã CONFIRMED trở đi trả 409 BUSINESS_CONFLICT. Chờ khóa quá placement-timeout (mặc định 10 s) trả 503 + Retry-After.",
+        "description": "Quyền: CUSTOMER. Chỉ hủy được đơn PENDING của mình; hoàn kho và ghi SALE_REVERSAL cùng transaction. Idempotent: hủy lại đơn đã CANCELLED trả 200 cùng đơn đó, không hoàn kho lần hai (gửi lại an toàn sau timeout). Đơn đã CONFIRMED trở đi trả 409 BUSINESS_CONFLICT. Chờ khóa quá placement-timeout (mặc định 5 s) trả 503 + Retry-After.",
         "security": [
           {
             "bearerAuth": []

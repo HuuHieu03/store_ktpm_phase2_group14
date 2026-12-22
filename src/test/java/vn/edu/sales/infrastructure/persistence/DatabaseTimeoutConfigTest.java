@@ -40,13 +40,14 @@ class DatabaseTimeoutConfigTest {
     }
 
     @Test
-    @DisplayName("AC-9: MySQL profile waits 3 s for a connection, 2 s to open one, 15 s for an answer")
+    @DisplayName("AC-9: MySQL profile waits 3 s for a connection, 2 s to open one, 10 s for an answer")
     void shipsTheAgreedLimits() {
         withProfile("mysql", environment -> {
             HikariConfig pool = pool(environment);
             assertThat(pool.getConnectionTimeout()).isEqualTo(3_000);
             assertThat(driverMillis(pool, "connectTimeout")).isEqualTo(2_000);
-            assertThat(driverMillis(pool, "socketTimeout")).isEqualTo(15_000);
+            assertThat(driverMillis(pool, "socketTimeout")).isEqualTo(10_000);
+            assertThat(environment.getProperty("app.order.placement-timeout")).isEqualTo("5s");
         });
     }
 
@@ -73,7 +74,10 @@ class DatabaseTimeoutConfigTest {
             // Hikari's default (5 s) would let checking one dead idle connection outlast the wait itself.
             assertThat(pool.getValidationTimeout()).isLessThan(pool.getConnectionTimeout());
             assertThat(orderDeadline.toMillis()).isLessThan(socketTimeout);
-            assertThat(pool.getConnectionTimeout() + socketTimeout).isLessThan(FRONTEND_TIMEOUT_MS);
+            // On a frozen MySQL the deadline and the answer limit add up: cancelling the statement takes a new
+            // connection, which waits for an answer as well.
+            assertThat(pool.getConnectionTimeout() + orderDeadline.toMillis() + socketTimeout)
+                    .isLessThan(FRONTEND_TIMEOUT_MS);
         });
     }
 
