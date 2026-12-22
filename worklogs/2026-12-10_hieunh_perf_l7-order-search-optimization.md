@@ -32,7 +32,7 @@ tags:
 - **Thay đổi:**
   - Bổ sung `OrderRepository.findAllByIds(List<Long> ids)` và `SpringDataOrderRepository.findAllWithItemsByIdIn(Collection<Long> ids)` dùng `@EntityGraph(attributePaths = "items")`, nạp toàn bộ trang đơn hàng + chi tiết `items` trong **1 query duy nhất** và giữ nguyên thứ tự ID trả về từ `OrderSearchStore`.
   - Tái cấu trúc `JdbcOrderSearchStore` sang xây dựng mệnh đề `WHERE` động chỉ gắn các bộ lọc thực sự được truyền vào.
-  - Thêm Flyway migration `V4__orders_search_indexes.sql` tạo 4 composite index khớp với các tổ hợp lọc và `ORDER BY created_at DESC, id DESC`.
+  - Thêm Flyway migration `V5__orders_search_indexes.sql` tạo 4 composite index khớp với các tổ hợp lọc và `ORDER BY created_at DESC, id DESC`.
 - **Kiểm chứng:** `./mvnw clean verify` chạy thành công toàn bộ 180 test (178 Surefire + 2 Failsafe), trong đó `OrderSearchQueryCountTest` xác nhận tối đa 3 SQL queries cho 1 trang 20 đơn hàng đầy đủ `items`.
 
 ---
@@ -46,7 +46,7 @@ tags:
 | `src/main/java/vn/edu/sales/infrastructure/persistence/order/OrderRepositoryAdapter.java` | Triển khai `findAllByIds` (trả về rỗng ngay nếu danh sách ID rỗng, bảo toàn thứ tự ID) |
 | `src/main/java/vn/edu/sales/application/services/OrderService.java` | Thay vòng lặp `findById` trong `search(...)` bằng `orderRepository.findAllByIds(result.orderIds())` |
 | `src/main/java/vn/edu/sales/infrastructure/persistence/order/JdbcOrderSearchStore.java` | Tạo `WHERE` động theo `customerUserId`, `status`, `code` |
-| `src/main/resources/db/migration/V4__orders_search_indexes.sql` | Thêm `idx_orders_user_status_created_id`, `idx_orders_user_created_id`, `idx_orders_status_created_id`, `idx_orders_created_id` |
+| `src/main/resources/db/migration/V5__orders_search_indexes.sql` | Thêm `idx_orders_user_status_created_id`, `idx_orders_user_created_id`, `idx_orders_status_created_id`, `idx_orders_created_id` |
 | `src/test/java/vn/edu/sales/infrastructure/persistence/OrderSearchQueryCountTest.java` | Test đếm số câu JDBC statement thực thi tại tầng `DataSource` |
 
 ---
