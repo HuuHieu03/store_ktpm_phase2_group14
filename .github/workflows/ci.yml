@@ -24,6 +24,14 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Verify load report generator
         run: python3 -m unittest performance.test_report performance.test_obs_metrics
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify web page
+        working-directory: frontend
+        run: npm ci && npm test && npm run build
       - name: Save Java test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -41,7 +49,6 @@ jobs:
     env:
       COMPOSE_PROJECT_NAME: single-store-ci-${{ github.run_id }}-${{ github.run_attempt }}
       MYSQL_USER: single_store_ci_user
-      MYSQL_HOST_PORT: '13309'
       API_HOST_PORT: '18091'
       BOOTSTRAP_ADMIN_EMAIL: ci-admin@example.test
     steps:
@@ -95,6 +102,8 @@ jobs:
         run: python3 scripts/verify_mysql.py --base-url "http://127.0.0.1:$API_HOST_PORT" --exercise-cart-concurrently
       - name: Verify concurrent cart PUT on real MySQL (L4)
         run: python3 scripts/verify_mysql.py --base-url "http://127.0.0.1:$API_HOST_PORT" --exercise-cart-put-concurrently --rounds 50
+      - name: Verify the single open port, web page, headers and client address
+        run: python3 scripts/verify_edge.py --base-url "http://127.0.0.1:$API_HOST_PORT"
       - name: Show service logs on failure
         if: failure()
         run: |

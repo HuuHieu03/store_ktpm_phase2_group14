@@ -39,8 +39,7 @@ services:
       MYSQL_REPLICATION_PASSWORD: ${MYSQL_REPLICATION_PASSWORD:?Set MYSQL_REPLICATION_PASSWORD in .env}
       REPLICATION_SOURCE_HOST: mysql
       MYSQL_INITDB_SKIP_TZINFO: "1"
-    ports:
-      - "127.0.0.1:${MYSQL_REPLICA_HOST_PORT:-3310}:3306"
+    mem_limit: 1536m
     volumes:
       - mysql_replica_data:/var/lib/mysql
       - ./docker/mysql/replica-init.sh:/docker-entrypoint-initdb.d/10-replica.sh:ro

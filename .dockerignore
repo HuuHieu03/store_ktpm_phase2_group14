@@ -6,3 +6,10 @@ target
 *.log
 __pycache__
 *.py[cod]
+my_workspace
+worklogs
+docs
+performance
+images
+**/node_modules
+frontend/dist

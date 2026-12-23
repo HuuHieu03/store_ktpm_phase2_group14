@@ -39,6 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "store-db-timeouts-check"
+WEB_IMAGE = IMAGE + "-web"
 PROJECT = re.compile(r"^dbtimeouts-[0-9a-f]{8}$")
 BACKENDS = ("api-1", "api-2")
 OLD_LIMITS = {"DB_POOL_WAIT_MS": "30000", "DB_CONNECT_TIMEOUT_MS": "0", "DB_SOCKET_TIMEOUT_MS": "0",
@@ -193,10 +194,10 @@ class Stack:
             backend["volumes"] = [f"{folder}:/slow-migration:ro"]
             backend["environment"]["SPRING_FLYWAY_LOCATIONS"] = "classpath:db/migration,filesystem:/slow-migration"
         override = Path(self.dir.name) / "override.json"
-        override.write_text(json.dumps({"services": {name: backend for name in BACKENDS}}), encoding="utf-8")
+        override.write_text(json.dumps(
+            {"services": {**{name: backend for name in BACKENDS}, "nginx": {"image": WEB_IMAGE}}}), encoding="utf-8")
         self.command = ["docker", "compose", "-p", self.project, "-f", str(ROOT / "compose.yaml"), "-f", str(override)]
-        self.env = {**os.environ, "API_HOST_PORT": str(port), "MYSQL_HOST_PORT": str(free_port()),
-                    "REDIS_HOST_PORT": str(free_port()), "MYSQL_USER": "check_user",
+        self.env = {**os.environ, "API_HOST_PORT": str(port), "MYSQL_USER": "check_user",
                     "MYSQL_PASSWORD": secrets.token_hex(16), "MYSQL_ROOT_PASSWORD": secrets.token_hex(16),
                     "JWT_SECRET": base64.b64encode(secrets.token_bytes(48)).decode(),
                     "BOOTSTRAP_ADMIN_EMAIL": "", "BOOTSTRAP_ADMIN_PASSWORD": "",
@@ -491,6 +492,8 @@ def main(argv=None):
         parser.error("choose --all or --step")
     started = datetime.now(timezone.utc)
     subprocess.run(["docker", "build", "-q", "-t", IMAGE, str(ROOT)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["docker", "build", "-q", "-t", WEB_IMAGE, "-f", str(ROOT / "docker" / "web.Dockerfile"), str(ROOT)],
+                   check=True, stdout=subprocess.DEVNULL)
     results = {}
     groups = [[step for step in group if step in wanted] for group in GROUPS]
     threads = [threading.Thread(target=run_group, args=(group, args, results)) for group in groups if group]
@@ -498,7 +501,7 @@ def main(argv=None):
         thread.start()
     for thread in threads:
         thread.join()
-    subprocess.run(["docker", "image", "rm", IMAGE], capture_output=True)
+    subprocess.run(["docker", "image", "rm", IMAGE, WEB_IMAGE], capture_output=True)
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, capture_output=True).stdout.strip()
     if subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "-uno"], text=True, capture_output=True).stdout:
         commit += " + thay đổi chưa commit"

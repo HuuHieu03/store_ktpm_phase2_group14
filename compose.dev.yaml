@@ -1,0 +1,9 @@
+# Opens MySQL and Redis on this machine for Workbench or redis-cli. compose.yaml alone publishes only the web port.
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d
+services:
+  mysql:
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3309}:3306"
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"

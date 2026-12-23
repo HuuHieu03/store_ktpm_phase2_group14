@@ -151,8 +151,8 @@ docker compose up --build -d --wait --wait-timeout 240
 docker compose ps
 ```
 
-Mặc định API `18081`, MySQL host `3309`; đổi `API_HOST_PORT`/`MYSQL_HOST_PORT`
-nếu cổng bận rồi thay URL tương ứng. Bản Docker tắt Swagger; xem API ở bản H2 hoặc `docs/openapi.json` (mục 8).
+Mở [127.0.0.1:18081](http://127.0.0.1:18081): Nginx phục vụ cả trang web và API trên **cổng duy nhất** này, chỉ máy đang chạy
+vào được. Cổng bận thì đổi `API_HOST_PORT`. MySQL và Redis không mở cổng. Kiểm bằng `python scripts/verify_edge.py`. Bản Docker tắt Swagger; xem API ở bản H2 hoặc `docs/openapi.json` (mục 8).
 ADMIN dùng tài khoản bootstrap, không dùng ADMIN seed H2. Bootstrap chỉ tạo ADMIN
 khi `users` còn trống, nên đặt trước khi đăng ký CUSTOMER. Đổi `.env` không đổi mật khẩu
 đã lưu trong database.
@@ -199,6 +199,12 @@ Kiểm bằng cách tắt và treo MySQL thật trên stack tạm riêng, tự d
 
 ```bash
 python3 scripts/verify_db_timeouts.py --all
+```
+
+**Mở MySQL và Redis để xem dữ liệu.** Mặc định đóng; cần thì chạy thêm file dev (vẫn chỉ trên máy này):
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml up -d
 ```
 
 Workbench: Standard TCP/IP, host `127.0.0.1`, port `3309`, username/password theo
