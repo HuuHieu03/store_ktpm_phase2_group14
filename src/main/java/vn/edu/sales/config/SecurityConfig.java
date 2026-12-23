@@ -20,6 +20,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import vn.edu.sales.api.system.common.ApiError;
 import vn.edu.sales.api.system.common.ApiErrorRecorder;
 import vn.edu.sales.infrastructure.security.AuthRateLimitFilter;
+import vn.edu.sales.infrastructure.security.HumanCheckFilter;
 import vn.edu.sales.infrastructure.security.JwtAuthenticationFilter;
 
 @Configuration
@@ -35,6 +36,7 @@ public class SecurityConfig {
             HttpSecurity http,
             JwtAuthenticationFilter jwtFilter,
             AuthRateLimitFilter authRateLimitFilter,
+            HumanCheckFilter humanCheckFilter,
             ObjectMapper objectMapper,
             ApiErrorRecorder errors,
             @Value("${app.security.expose-dev-tools:true}") boolean exposeDevTools,
@@ -86,7 +88,8 @@ public class SecurityConfig {
                     auth.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(authRateLimitFilter, JwtAuthenticationFilter.class)
+                .addFilterBefore(humanCheckFilter, JwtAuthenticationFilter.class)
+                .addFilterBefore(authRateLimitFilter, HumanCheckFilter.class)
                 .build();
     }
 }

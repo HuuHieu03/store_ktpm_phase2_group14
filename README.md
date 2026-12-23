@@ -201,6 +201,21 @@ Kiểm bằng cách tắt và treo MySQL thật trên stack tạm riêng, tự d
 python3 scripts/verify_db_timeouts.py --all
 ```
 
+**Xác minh người thật (Cloudflare Turnstile).** Tắt khi chưa đặt khóa. Bật thì đăng nhập và đăng ký phải kèm mã của widget, bot gọi
+thẳng API nhận 403. Tạo widget trên Cloudflare, điền `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` và `TURNSTILE_HOSTNAMES` vào `.env`
+rồi chạy lại `docker compose up -d`, không cần build. Chỉ điền một khóa thì backend không khởi động. Muốn thử mà chưa có tài khoản:
+dùng [khóa thử của Cloudflare](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) (ai cũng qua, chỉ để thử giao diện).
+Cloudflare không trả lời thì vẫn đăng nhập được, còn đăng ký tạm dừng. Các script `verify_*` và kịch bản tải cần để tắt.
+
+**Đưa ra Internet (Cloudflare Tunnel).** Có HTTPS mà máy này không phải mở cổng nào. Không có tên miền thì dùng địa chỉ tạm:
+
+```powershell
+docker compose -f compose.yaml -f compose.cloudflare.yaml --profile quick up --build -d --wait
+docker compose -f compose.yaml -f compose.cloudflare.yaml logs quick-tunnel | Select-String trycloudflare.com
+```
+
+Có tên miền: xem hướng dẫn ở đầu `compose.cloudflare.yaml`. Dừng bằng cách chạy lại lệnh trên với `down` thay cho `up --build -d --wait`.
+
 **Mở MySQL và Redis để xem dữ liệu.** Mặc định đóng; cần thì chạy thêm file dev (vẫn chỉ trên máy này):
 
 ```powershell

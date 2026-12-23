@@ -134,6 +134,14 @@ class AuthRateLimitFilterTest {
     }
 
     @Test
+    // Spring decodes the path before picking the controller, so these two are the same request.
+    void anEncodedPathSharesTheLimit() throws Exception {
+        var filter = new AuthRateLimitFilter(true, 1, Duration.ofMinutes(1), json);
+        assertThat(statusOf(filter, "/api/auth/login", "10.0.0.7", null, null)).isEqualTo(200);
+        assertThat(statusOf(filter, "/api/auth/logi%6e", "10.0.0.7", null, null)).isEqualTo(429);
+    }
+
+    @Test
     void doesNotLimitNonAuthGetEndpoints() throws Exception {
         var filter = new AuthRateLimitFilter(true, 1, Duration.ofMinutes(1), json);
         FilterChain chain = mock(FilterChain.class);

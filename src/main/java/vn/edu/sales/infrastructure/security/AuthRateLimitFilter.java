@@ -12,7 +12,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,19 +23,12 @@ import vn.edu.sales.infrastructure.redis.RedisFallbackCounter;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Component
 public class AuthRateLimitFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(AuthRateLimitFilter.class);
-    /** Same logger and line as {@code api.system.common.ApiErrorRecorder}, which this layer may not import. */
-    private static final Logger errorLog = LoggerFactory.getLogger("vn.edu.sales.api.errors");
-    /** Same MDC key as {@code api.system.common.RequestIdFilter.MDC_KEY}. */
-    private static final String REQUEST_ID_MDC_KEY = "requestId";
     private static final int TOO_MANY_REQUESTS = 429;
     private static final String REDIS_PREFIX = "rate:auth:";
     /** Everything that checks or sets a password. Changing one needs a token, but a stolen token could guess here. */
@@ -152,8 +144,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (!enabled || !"POST".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
-        String path = request.getRequestURI();
-        return !LIMITED_PATHS.contains(path);
+        return !LIMITED_PATHS.contains(FilterResponses.path(request));
     }
 
     @Override
@@ -162,23 +153,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String key = clientIp(request) + ":" + request.getRequestURI();
+        String key = clientIp(request) + ":" + FilterResponses.path(request);
         if (incrementAndCheckExceeded(key)) {
-            response.setStatus(TOO_MANY_REQUESTS);
             response.setHeader("Retry-After", String.valueOf(windowSeconds));
-            response.setContentType("application/json;charset=UTF-8");
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("timestamp", Instant.now().toString());
-            body.put("status", TOO_MANY_REQUESTS);
-            body.put("code", "TOO_MANY_REQUESTS");
-            body.put("message", "Quá nhiều yêu cầu xác thực; vui lòng thử lại sau");
-            body.put("path", request.getRequestURI());
-            body.put("fields", null);
-            body.put("requestId", MDC.get(REQUEST_ID_MDC_KEY));
             rejected.increment();
-            errorLog.info("status={} code={} method={} path={}", TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS",
-                    request.getMethod(), request.getRequestURI());
-            objectMapper.writeValue(response.getWriter(), body);
+            FilterResponses.write(request, response, objectMapper, TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS",
+                    "Quá nhiều yêu cầu xác thực; vui lòng thử lại sau");
             return;
         }
         filterChain.doFilter(request, response);

@@ -5,6 +5,8 @@
     python3 scripts/verify_edge.py [--base-url http://127.0.0.1:18081]
 
 Changes no data. The last check uses up this address's login attempts for one minute.
+--tunnel checks the entry for Cloudflare Tunnel instead, without needing a tunnel. Start it with
+    docker compose -f compose.yaml -f compose.cloudflare.yaml up -d --no-deps nginx
 """
 import argparse
 import json
@@ -72,10 +74,35 @@ def value(headers, name):
     return next((v for k, v in headers if k.lower() == name.lower()), "")
 
 
+def tunnel_statuses(address, attempts):
+    """Failed logins as cloudflared would deliver them for one visitor. Port 8088 exists inside Docker only."""
+    script = (f"for i in $(seq {attempts}); do curl -s -o /dev/null -w '%{{http_code}} ' -H 'Content-Type: application/json' "
+              f"-H 'CF-Connecting-IP: {address}' -H \"X-Real-IP: 203.0.113.$i\" "
+              "-d '{\"email\":\"nobody@example.test\",\"password\":\"wrong-password\"}' "
+              "http://nginx:8088/api/auth/login; done")
+    return compose("exec", "-T", "api-1", "sh", "-c", script).split()
+
+
+def check_tunnel():
+    noisy, quiet = tunnel_statuses("198.51.100.7", 25), tunnel_statuses("198.51.100.8", 1)
+    problems = []
+    if "429" not in noisy:
+        problems.append(f"one visitor is never limited: {noisy}")
+    if quiet != ["401"]:
+        problems.append(f"another visitor pays for the first one: {quiet}")
+    print(("FAIL " if problems else "PASS ") + "visitors through the tunnel are limited one by one"
+          + ("" if not problems else ": " + "; ".join(problems)))
+    return 1 if problems else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base-url", default="http://127.0.0.1:18081")
-    base = parser.parse_args().base_url.rstrip("/")
+    parser.add_argument("--tunnel", action="store_true", help="check the Cloudflare Tunnel entry instead")
+    args = parser.parse_args()
+    if args.tunnel:
+        return check_tunnel()
+    base = args.base_url.rstrip("/")
     failed = 0
 
     def report(name, problems):
@@ -113,6 +140,12 @@ def main():
     if not value(headers, "X-Request-Id"):
         problems.append("no X-Request-Id")
     report("API on the same port", problems)
+
+    status, headers, body = fetch(base + "/config.json")
+    problems = header_problems("/config.json", headers)
+    if status != 200 or list(json.loads(body)) != ["turnstileSiteKey"] or "$" in body.decode():
+        problems.append(f"{status} {body!r}")
+    report("page settings", problems)
 
     report("nothing else is served", [f"{path}: {fetch(base + path)[0]}" for path in
                                       ("/actuator/health", "/actuator/prometheus", "/swagger-ui.html", "/h2-console/",

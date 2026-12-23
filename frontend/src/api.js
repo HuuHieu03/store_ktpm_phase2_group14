@@ -1,9 +1,10 @@
 export function createApi(token, onExpired) {
-  return async (path, { method = 'GET', body, key, signal } = {}) => {
+  return async (path, { method = 'GET', body, key, human, signal } = {}) => {
     const headers = { Accept: 'application/json' }
     if (token) headers.Authorization = 'Bearer ' + token
     if (body) headers['Content-Type'] = 'application/json'
     if (key) headers['Idempotency-Key'] = key
+    if (human) headers['X-Turnstile-Token'] = human
     let response
     try {
       response = await fetch('/api' + path, {

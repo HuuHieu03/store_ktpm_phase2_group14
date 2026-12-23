@@ -1,0 +1,4 @@
+# Filled from the container environment at start. A site key is public: every visitor receives it.
+map "" $turnstile_site_key {
+    default "${TURNSTILE_SITE_KEY}";
+}
