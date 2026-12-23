@@ -48,6 +48,62 @@ Tài liệu tổng hợp toàn bộ kết quả đo đạc thực nghiệm qua c
 
 *(Baseline Pha 1 `5–60` users: [20261021T023505Z](results/20261021T023505Z/REPORT.md) — 13.943 reqs, 0 lỗi, đỉnh 29.27 RPS ở 60 users. Chi tiết 11 pha AS-IS: [20261116T145327Z](results/20261116T145327Z/REPORT.md).)*
 
+### 1.3. Bản cuối (`20b19d7`) và baseline đo lại, 23/12
+
+Baseline đo lại ở `98a9ba9` (cùng mã ứng dụng với `60864d7`). **Hai lượt rơi vào hai máy Kaggle nhanh chậm khác nhau**: khi chưa có tải, một lần đăng nhập mất 100–110 ms trên máy đo baseline và 140 ms trên máy đo bản cuối. Bảng này vì vậy bất lợi cho bản cuối.
+
+| p95 (ms) | 300 user: baseline → cuối | 400 user: baseline → cuối | 500 user: baseline → cuối |
+| :--- | ---: | ---: | ---: |
+| `GET /api/products` | 56 → **20** | 190 → **56** | 640 → **51** |
+| `GET /api/orders/me` | 93 → **33** | 250 → **69** | 790 → **60** |
+| `POST /api/orders` | 140 → **110** | 230 → **150** | 710 → **130** |
+| `POST /api/auth/login` | 360 → 440 | 630 → **2.100** | 1.300 → **2.200** |
+| Lỗi | 0 → 0% | 0 → 0,39% | 0 → 2,09% |
+
+- **Sức chứa theo ngưỡng M1 và M2: 300 user ở cả hai bản.** Từ 400 user, đăng nhập vượt 500 ms ở cả hai.
+- Mọi lỗi của bản cuối là đăng nhập trả 503 do giới hạn băm mật khẩu. Xem sản phẩm và đặt hàng không lỗi.
+
+### 1.4. Quá tải và chạy lâu (bản cuối, 23/12)
+
+| Pha | Thành công | p95 danh sách | p95 đặt hàng | p95 đăng nhập |
+| :--- | ---: | ---: | ---: | ---: |
+| 300 user, vừa khởi động | 100% | 58 ms | 160 ms | 690 ms |
+| 600 user | 97,81% | 86 ms | 180 ms | 2.200 ms |
+| 1.000 user | 94,67% | 370 ms | 460 ms | 2.400 ms |
+| Hạ về 300 user | 100% | 13 ms | 77 ms | 270 ms |
+| 300 user trong 30 phút | 100% (267.287 request) | 6 ms | 45 ms | 150 ms |
+
+- Hệ thống không sập ở 1.000 user và tự trở lại bình thường khi hạ tải. Lỗi chỉ ở đăng nhập.
+- Trong 30 phút, p95 chung giữ ở 90–97 ms và bộ nhớ backend giữ ở khoảng 657 MB.
+- Chi phí giám sát ở 200 user: CPU backend tăng 6,9–7,5 điểm % (100 là một luồng), ngưỡng 5; trước khi rút gọn là 12–32. p95 không đổi.
+
+### 1.5. Từng cải tiến trong cùng một session (23/12)
+
+Kịch bản `milestones` chạy 11 phiên bản trên cùng một máy, mỗi bản có database và Redis trống. Ô ghi **lượt A / lượt B**. Lượt A chạy từ bản cuối về baseline; lượt B chạy chiều xuôi, trên máy chậm hơn. Chỉ so các dòng trong cùng một lượt; chênh dưới 10% coi như không đổi.
+
+| Mốc | Thêm gì | p95 danh sách, 400 user | p95 đặt hàng, 400 | p95 đăng nhập, 400 | p95 danh sách, 500 | p95 đặt hàng, 500 | SQL/request | Đơn/s, 50 người mua một SKU | Trang đơn admin, p50 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| baseline | Code Phase 1 | 370 / 750 | 430 / 970 | 870 / 1400 | 570 / 880 | 640 / 960 | 3,14 / 3,2 | 78,6 / 33,5 | 25 / 42,7 |
+| cache1 | Cache sản phẩm | 200 / – | 270 / – | 740 / – | 360 / – | 460 / – | 1,49 / – | 77,3 / – | 25 / – |
+| atomic | Trừ kho một câu UPDATE | 190 / 400 | 250 / 550 | 650 / 1000 | 380 / 470 | 440 / 560 | 1,57 / 1,57 | 74,7 / 37,3 | 24,6 / 41 |
+| cache2 | Xóa đúng cache vừa đổi | 140 / 390 | 210 / 560 | 630 / 1000 | 410 / 520 | 480 / 680 | 1,06 / 1,14 | 80,2 / 36,7 | 24,8 / 36 |
+| bulkhead | Giới hạn băm mật khẩu | 45 / 100 | 100 / 230 | 730 / 2100 | 40 / 120 | 80 / 240 | 1,13 / 1,11 | 76,7 / 37,6 | 25,2 / 34,2 |
+| idempotency | Chống trùng đơn | 56 / 130 | 140 / 250 | 1000 / 2200 | 40 / 100 | 84 / 180 | 1,18 / 1,2 | 72 / 41 | 25,7 / 34,8 |
+| redis | Redis dùng chung | 63 / 180 | 140 / 300 | 1800 / 2300 | 60 / 100 | 120 / 170 | 1,28 / 1,24 | 73,2 / 43,7 | 24,6 / 36,4 |
+| search | Tối ưu tìm đơn | 56 / 160 | 110 / 280 | 1000 / 2100 | 45 / 120 | 89 / 210 | 1,18 / 1,18 | 74,4 / 37,3 | 5,2 / 8,4 |
+| observability | Giám sát, Flash Sale | 68 / 180 | 150 / 290 | 1400 / 2200 | 50 / 100 | 100 / 190 | 1,25 / 1,24 | 61,9 / 37,5 | 5,5 / 9,4 |
+| limits | Giới hạn mua, tính giá | 78 / 240 | 160 / 340 | 2000 / 2200 | 45 / 200 | 95 / 340 | 1,31 / 1,28 | 57,2 / 38,6 | 5,7 / 9,2 |
+| final | Cache Flash Sale, rút gọn số đo | 66 / 220 | 140 / 360 | 2000 / 2300 | 41 / 110 | 100 / 190 | 1,3 / 1,27 | 56,6 / 39,8 | 5,8 / 8,9 |
+
+- **Giới hạn băm mật khẩu** giúp nhiều nhất: ở 500 user, p95 đặt hàng giảm 83% / 65%. Đổi lại, p95 đăng nhập tăng khoảng gấp đôi.
+- **Cache sản phẩm** giảm 53% số câu SQL mỗi request (lượt A); chỉ xóa cache của sản phẩm vừa đổi giảm thêm 32% / 27%.
+- **Tối ưu tìm đơn:** trang đơn của admin từ 22 xuống 3 câu SQL, nhanh hơn 4–5 lần.
+- **Mua dồn một SKU: chưa kết luận.** Lượt A giảm 28%, lượt B tăng 19%.
+- **Khởi động** lâu hơn baseline 3–5 giây.
+- Lượt B không có số của `cache1`: bản đó hết kết nối database hơn 30 giây. Chưa rõ nguyên nhân; 10 mốc còn lại không bị ở cả hai lượt.
+- Kho không lệch ở mọi mốc đã đo xong.
+- Đang chạy lượt thứ ba để bổ sung `cache1` và phần mua dồn.
+
 ---
 
 ## 2. Tranh chấp 1 SKU nóng (`hotspot` / `CONC-01` — Kaggle CPU 4 vCPU)
@@ -64,6 +120,8 @@ Tài liệu tổng hợp toàn bộ kết quả đo đạc thực nghiệm qua c
 
 - **Kết luận:** Atomic Update không tăng trần ~48 đơn/s của 1 dòng nóng (giới hạn bởi khóa dòng + `fsync` mỗi lần commit ~21 ms/đơn), nhưng đảm bảo **0 deadlock, 0 oversell** và bỏ được thao tác đọc–sửa–ghi trên entity. Chi tiết: [ADR CONC-01](../worklogs/2026-11-22_sonha_db_adr-atomic-stock-update.md).
 
+- **Bản cuối `20b19d7`, 23/12:** 28,9 / 32,5 / 35,3 đơn/s ở 10 / 50 / 100 user; ở 200 user, 42,8% trả 503 vì có giới hạn số đơn xử lý cùng lúc. 0 deadlock, bán đúng 300/300. **Chưa đạt ngưỡng 45 đơn/s.** Máy đo khác với bảng trên, nên chênh lệch không quy hết cho code.
+
 ---
 
 ## 3. Chống tạo trùng đơn (`retry` / `CONC-03` — Kaggle CPU 4 vCPU)
@@ -76,6 +134,8 @@ Tài liệu tổng hợp toàn bộ kết quả đo đạc thực nghiệm qua c
 | **`retry_key_50`** | **3.507** | **3.532** | **`1.007`** | **0 (0.0%)** | **78.49** | **320 / 160 ms** | **OK · 0** |
 
 - **Kết luận:** Có `Idempotency-Key` loại bỏ hoàn toàn đơn trùng; lần gửi lại chỉ đọc bảng `idempotency_keys` (`p50 9 ms`), không chiếm khóa dòng SKU nóng. Chi tiết: [ADR CONC-03](../worklogs/2026-12-08_sonha_db_adr-idempotency-key.md).
+
+- **Bản cuối `20b19d7`, 23/12:** không khóa 1.701 lần mua ra 3.435 đơn; có khóa 3.161 lần mua ra 3.192 đơn, **0 đơn trùng** (31 đơn chênh là đơn đang xử lý lúc dừng đo).
 
 ---
 
@@ -111,7 +171,7 @@ Tài liệu tổng hợp toàn bộ kết quả đo đạc thực nghiệm qua c
 
 ## 5. Điểm cần lưu ý & Hướng cải thiện tiếp theo
 
-1. **Giảm `proxy_connect_timeout` trong `docker/nginx.conf`:** Hiện để `3s` nên `p95` Pha 2 (Suite C) chạm `3.019 ms` khi retry từ node chết sang node sống; giảm xuống `1s` sẽ cải thiện rõ độ trễ đuôi lúc failover.
+1. **(Đã làm 23/12)** **Giảm `proxy_connect_timeout` trong `docker/nginx.conf`:** Trước để `3s` nên `p95` Pha 2 (Suite C) chạm `3.019 ms` khi retry từ node chết sang node sống; giảm xuống `1s` sẽ cải thiện rõ độ trễ đuôi lúc failover.
 2. **Giảm `spring.datasource.hikari.connection-timeout`:** Hiện mặc định `30s`; hạ xuống `3–5s` để API fail-fast trả `500 DATABASE_ERROR` sạch khi MySQL sập.
 3. **Refresh Token & Observability:** Thêm Refresh Token để giảm tần suất chạy BCrypt thực tế; gắn Actuator/Prometheus để xuất metrics `hikaricp`, `Caffeine`/`Redis` và `Bulkhead` realtime.
 
@@ -131,3 +191,12 @@ Tài liệu tổng hợp toàn bộ kết quả đo đạc thực nghiệm qua c
 | [20261213T055600Z_multi_instance](results/20261213T055600Z_multi_instance/REPORT.md) | Multi-Instance lượt 1 (trước sửa `product:pages:gen`) |
 | [20261213T061255Z_multi_instance](results/20261213T061255Z_multi_instance/REPORT.md) | Multi-Instance lượt 2 (sau sửa `product:pages:gen`, `hit_rate 99.92%`) |
 | [20261213T143232Z_multi_instance](results/20261213T143232Z_multi_instance/REPORT.md) | Multi-Instance Suite C (A/B Failover), Suite D (Fallback Latency), Suite E |
+| [20261223T131106Z_stress_baseline](results/20261223T131106Z_stress_baseline/REPORT.md) | Stress baseline đo lại (`98a9ba9`) |
+| [20261223T131104Z_stress](results/20261223T131104Z_stress/REPORT.md) | Stress bản cuối (`20b19d7`) |
+| [20261223T140041Z_stress_1000](results/20261223T140041Z_stress_1000/REPORT.md) | 300–1.000 user rồi về 300, bản cuối |
+| [20261223T140959Z_soak](results/20261223T140959Z_soak/REPORT.md) | 300 user trong 30 phút, bản cuối |
+| [20261223T131108Z_hotspot](results/20261223T131108Z_hotspot/REPORT.md) | Hotspot bản cuối |
+| [20261223T140039Z_retry](results/20261223T140039Z_retry/REPORT.md) | Gửi lại đơn, bản cuối |
+| [20261223T140043Z_obs](results/20261223T140043Z_obs/REPORT.md) | Chi phí giám sát, bản cuối |
+| [20261223T131054Z_milestones_reverse](results/20261223T131054Z_milestones_reverse/MILESTONES.md) | 11 mốc, lượt A |
+| [20261223T131053Z_milestones](results/20261223T131053Z_milestones/MILESTONES.md) | 11 mốc, lượt B |

@@ -1,0 +1,2 @@
+phase,users,duration_seconds,requests,failures,failure_percent,rps,p50_ms,p95_ms,p99_ms,exit_code
+soak_300,300,1800,267287,0,0.0,148.56,3.0,91.0,130.0,0

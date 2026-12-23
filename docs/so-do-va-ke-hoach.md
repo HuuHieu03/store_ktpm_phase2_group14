@@ -98,9 +98,11 @@ Mốc 250 ms trong đề xuất đổi thành 200 ms để trùng ngưỡng đ�
 | 0. Baseline | `60864d7` (16/11) | Code Phase 1, chưa cải tiến | 150 ms | 180 ms | 190 ms | 540 ms | 300 user |
 | 1 | `88c1262` (26/11) | Cache sản phẩm, giới hạn BCrypt, trừ kho nguyên tử | 14 ms | 42 ms | 55 ms | 500 ms | 400 user |
 | 2 | `68f47bc` (10/12) | Chống trùng đơn, tối ưu tìm đơn, thu hồi token | 12 ms | 24 ms | 60 ms | 410 ms | 400 user |
-| 3. Bản cuối | Chưa có | Flash Sale, giám sát, circuit breaker, các việc nhóm A | – | – | – | – | – |
+| 0. Baseline đo lại | `98a9ba9` (23/12) | Cùng mã ứng dụng với mốc 0 | 190 ms | 250 ms | 230 ms | 630 ms | 300 user |
+| 3. Bản cuối | `20b19d7` (23/12) | Flash Sale, giám sát, circuit breaker, các việc nhóm A | 56 ms | 69 ms | 150 ms | 2.100 ms | 300 user |
 
 Các cột p95 lấy ở 400 user, mức mà baseline bắt đầu vượt ngưỡng. Sức chứa tính theo M1 và M2.
+Mỗi dòng là một máy Kaggle khác nhau; máy đo bản cuối chậm hơn máy đo lại baseline. So chính xác từng cải tiến: [REPORT.md](../performance/REPORT.md).
 
 ### 6.2 Các lượt cần chạy, đều trên commit cuối trừ lượt 1
 

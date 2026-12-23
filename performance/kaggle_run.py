@@ -169,6 +169,8 @@ SCENARIOS = {
     # Runs through run_read_replica(): restarts the API to switch the read replica off and on.
     "read_replica": {"locustfile": "performance/locustfile.py",
                      "phases": tuple(phase[:3] for phase in READ_REPLICA_PHASES)},
+    # Several versions of the code, one after the other: kaggle_milestones.py has its own phases.
+    "milestones": {"locustfile": "performance/locustfile.py", "phases": ()},
 }
 OBS_SCENARIOS = ("obs", "obs_hotspot")
 # Scenarios where every user buys one shared SKU, so stock integrity can be checked per phase.
@@ -1547,6 +1549,10 @@ def main():
         if scenario in ("replication", "read_replica"):
             replica = start_replication(run_dir)
         database_password, mysql_version = prepare_mysql()
+        if scenario == "milestones":
+            import kaggle_milestones
+            kaggle_milestones.run_all(run_dir, database_password)
+            return
         process, api_log, admin_email, admin_password, relaunch = start_api(run_dir, database_password)
         metadata = {
             "started_at_utc": datetime.now(timezone.utc).isoformat(),

@@ -99,13 +99,15 @@ RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_f
 | REDIS-07 | Bật lại Redis, đợi 15 s | Circuit breaker về `CLOSED` | Đạt |
 | DB-01 | Tắt database, gọi `/api/health` | Báo không sẵn sàng | **Lỗ hổng** ở `986376f`: vẫn 200 `UP`. Từ PR #21 dùng `/actuator/health/readiness`: trả 503 sau tối đa 4,4 s |
 | DB-02 | Tắt database, tìm sản phẩm | Lỗi rõ ràng trong vài giây | **Lỗ hổng** ở `986376f`: 500 `DATABASE_ERROR` sau 30,1 s. Đã sửa ở PR #24: chậm nhất 4,2 s |
-| NODE-01 | `verify_multi_instance.py --suites C`: tắt `api-1` khi có tải | Không lỗi | Chưa chạy (13/12: 0% lỗi, 0 s gián đoạn) |
-| REPL-01 | `verify_replication.py`, rồi thêm `--failover` | Đồng bộ, khôi phục backup, chuyển DB được | Chưa chạy (15/12: trước khi gộp) |
-| REPL-02 | `verify_read_replica.py` | Dữ liệu cũ không quá 1 s | Chưa chạy (15/12: trước khi gộp) |
+| NODE-01 | `verify_multi_instance.py --suites C`: tắt `api-1` khi có tải | Không lỗi | Đạt 23/12: 0 lỗi, 0 s gián đoạn. p95 trong lúc tắt: 2.840 ms, còn 109 ms sau khi sửa Nginx |
+| REPL-01 | `verify_replication.py`, rồi thêm `--failover` | Đồng bộ, khôi phục backup, chuyển DB được | Đạt 23/12: checksum khớp, mất 0 đơn; gián đoạn 75,5 s |
+| REPL-02 | `verify_read_replica.py` | Dữ liệu cũ không quá 1 s | Đạt 23/12: tối đa 719 ms; tắt replica vẫn đọc được 100/100 |
 
 Chạy phần còn thiếu trên Docker (cần `.env`, xem README). Các script này tắt và bật container, chỉ chạy trên database thử:
 
 ```powershell
+# Một khách giả đặt 100 đơn, nhiều hơn giới hạn 10 đơn chờ
+$env:ORDER_MAX_PENDING = "1000000"
 docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
 python performance/verify_multi_instance.py --suites A,B,C,D,E
 python performance/verify_redis_circuit_breaker.py
@@ -120,11 +122,11 @@ Ngưỡng lấy từ sheet tiến độ, nhóm cần chốt lại. Phải đo tr
 
 | Mã | Kịch bản | Ngưỡng | Kết quả |
 |---|---|---|---|
-| LOAD-01 | `stress`, 5 đến 500 user | p95 xem sản phẩm và `/orders/me` không quá 100 ms ở 300 user | Chưa chạy trên bản gộp |
-| LOAD-02 | `hotspot`, 10 đến 200 user | Không bán vượt tồn, ít nhất 45 đơn/s | Chưa chạy trên bản gộp |
-| LOAD-03 | `retry`, 50 user | Không có đơn trùng | Chưa chạy trên bản gộp |
-| LOAD-04 | `soak`, 300 user trong 30 phút | Không lỗi, bộ nhớ và độ trễ không tăng dần | Chưa chạy |
-| LOAD-05 | `stress_1000`: 300 đến 1000 user, rồi về lại 300 | Tìm mức user cao nhất còn đạt; `recover_300` có p95 tương đương `stress_300`, không phải khởi động lại | Chưa chạy trên Kaggle. Thử trên máy cá nhân (H2, 1 backend, 45 giây): 1000 user có availability 94,4%, lỗi chỉ ở đăng nhập (56% trả 503); về lại 300 user thì hết lỗi |
+| LOAD-01 | `stress`, 5 đến 500 user | p95 xem sản phẩm và `/orders/me` không quá 100 ms ở 300 user | Đạt 23/12: xem 20 ms, `/orders/me` 33 ms ở 300 user |
+| LOAD-02 | `hotspot`, 10 đến 200 user | Không bán vượt tồn, ít nhất 45 đơn/s | Kho đúng, **chưa đạt** 45 đơn/s: 35,3 với 100 user (23/12) |
+| LOAD-03 | `retry`, 50 user | Không có đơn trùng | Đạt 23/12: 0 đơn trùng trên 3.161 lần mua |
+| LOAD-04 | `soak`, 300 user trong 30 phút | Không lỗi, bộ nhớ và độ trễ không tăng dần | Đạt 23/12: 267.287 request, 0 lỗi, bộ nhớ 657 MB |
+| LOAD-05 | `stress_1000`: 300 đến 1000 user, rồi về lại 300 | Tìm mức user cao nhất còn đạt; `recover_300` có p95 tương đương `stress_300`, không phải khởi động lại | Đạt 23/12: 300 user không lỗi (đăng nhập 690 ms khi vừa khởi động, 270 ms khi đã chạy nóng); 1000 user 94,67% thành công, lỗi chỉ ở đăng nhập; `recover_300` hết lỗi, nhanh hơn `stress_300` |
 
 ## 9. Điều kiện để chốt bản nộp
 

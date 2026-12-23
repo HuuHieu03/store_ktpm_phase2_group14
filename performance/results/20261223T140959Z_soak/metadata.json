@@ -1,0 +1,25 @@
+{
+  "started_at_utc": "2026-12-23T14:11:46.471522+00:00",
+  "environment": "Kaggle CPU Notebook",
+  "scenario": "soak",
+  "git_commit": "20b19d7671fc95515c519fbb8cd051cf65c48aef",
+  "cpu_count": 4,
+  "memory_gb": 31.35,
+  "java_version": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "mysql_version": "8.0.46-0ubuntu0.24.04.6",
+  "locust_version": "locust 2.32.1 from /usr/local/lib/python3.13/dist-packages/locust (Python 3.13.18)",
+  "phases": {
+    "soak_300": {
+      "users": 300,
+      "duration_seconds": 1800,
+      "exit_code": 0,
+      "innodb": {
+        "Innodb_row_lock_time": 0,
+        "Innodb_row_lock_waits": 0,
+        "lock_deadlocks": 0,
+        "lock_timeouts": 0,
+        "Innodb_row_lock_time_max_cumulative": 0
+      }
+    }
+  }
+}

@@ -23,7 +23,7 @@ jobs:
       - name: Verify smoke-script unit tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Verify load report generator
-        run: python3 -m unittest performance.test_report performance.test_obs_metrics
+        run: python3 -m unittest performance.test_report performance.test_obs_metrics performance.test_milestones
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

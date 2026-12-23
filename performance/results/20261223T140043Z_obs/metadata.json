@@ -1,0 +1,73 @@
+{
+  "started_at_utc": "2026-12-23T14:02:44.158983+00:00",
+  "environment": "Kaggle CPU Notebook",
+  "scenario": "obs",
+  "git_commit": "20b19d7671fc95515c519fbb8cd051cf65c48aef",
+  "cpu_count": 4,
+  "memory_gb": 31.35,
+  "java_version": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "mysql_version": "8.0.46-0ubuntu0.24.04.6",
+  "locust_version": "locust 2.32.1 from /usr/local/lib/python3.13/dist-packages/locust (Python 3.13.18)",
+  "phases": {
+    "obs_off_1": {
+      "users": 200,
+      "duration_seconds": 90,
+      "exit_code": 0,
+      "metrics_enabled": false,
+      "innodb": {
+        "Innodb_row_lock_time": 0,
+        "Innodb_row_lock_waits": 0,
+        "lock_deadlocks": 0,
+        "lock_timeouts": 0,
+        "Innodb_row_lock_time_max_cumulative": 0
+      }
+    },
+    "obs_on_1": {
+      "users": 200,
+      "duration_seconds": 90,
+      "exit_code": 0,
+      "metrics_enabled": true,
+      "metrics_scrapes": {
+        "scrapes": 19,
+        "failures": 0
+      },
+      "innodb": {
+        "Innodb_row_lock_time": 0,
+        "Innodb_row_lock_waits": 0,
+        "lock_deadlocks": 0,
+        "lock_timeouts": 0,
+        "Innodb_row_lock_time_max_cumulative": 0
+      }
+    },
+    "obs_off_2": {
+      "users": 200,
+      "duration_seconds": 90,
+      "exit_code": 0,
+      "metrics_enabled": false,
+      "innodb": {
+        "Innodb_row_lock_time": 0,
+        "Innodb_row_lock_waits": 0,
+        "lock_deadlocks": 0,
+        "lock_timeouts": 0,
+        "Innodb_row_lock_time_max_cumulative": 0
+      }
+    },
+    "obs_on_2": {
+      "users": 200,
+      "duration_seconds": 90,
+      "exit_code": 0,
+      "metrics_enabled": true,
+      "metrics_scrapes": {
+        "scrapes": 19,
+        "failures": 0
+      },
+      "innodb": {
+        "Innodb_row_lock_time": 0,
+        "Innodb_row_lock_waits": 0,
+        "lock_deadlocks": 0,
+        "lock_timeouts": 0,
+        "Innodb_row_lock_time_max_cumulative": 0
+      }
+    }
+  }
+}
