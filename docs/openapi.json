@@ -342,7 +342,7 @@
         ],
         "operationId": "changePassword",
         "summary": "Đổi mật khẩu",
-        "description": "Quyền: AUTHENTICATED. Mật khẩu cũ phải đúng, mật khẩu mới đủ mạnh và khác mật khẩu cũ. Không thu hồi JWT cũ. Chung hạn mức 20 lần/phút mỗi IP với đăng nhập và đăng ký; vượt thì trả 429 + Retry-After.",
+        "description": "Quyền: AUTHENTICATED. Mật khẩu cũ phải đúng, mật khẩu mới đủ mạnh và khác mật khẩu cũ. Đổi xong thì mọi JWT cũ của tài khoản bị thu hồi, phải đăng nhập lại. Chung hạn mức 20 lần/phút mỗi IP với đăng nhập và đăng ký; vượt thì trả 429 + Retry-After.",
         "security": [
           {
             "bearerAuth": []
@@ -575,8 +575,8 @@
           "Products"
         ],
         "operationId": "updateProduct",
-        "summary": "Sửa thông tin và số tồn",
-        "description": "Quyền: ADMIN. Không đổi SKU/trạng thái. stockQuantity là số tồn tuyệt đối; ghi ADJUSTMENT_IN/OUT nếu chênh lệch khác 0.",
+        "summary": "Sửa thông tin sản phẩm",
+        "description": "Quyền: ADMIN. Không đổi SKU, trạng thái và số tồn; số tồn chỉ đổi qua API điều chỉnh kho. Phải gửi version vừa đọc; sản phẩm đã bị sửa sau đó thì trả 409.",
         "security": [
           {
             "bearerAuth": []
