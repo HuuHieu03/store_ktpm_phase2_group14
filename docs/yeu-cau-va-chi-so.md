@@ -220,7 +220,7 @@ Công thức cho biểu đồ 4 và 5:
 
 ```promql
 # Uptime: % thời gian có ít nhất một backend sẵn sàng. Mất hết backend thì tính là 0.
-100 * avg_over_time((max(store_readiness{job="api"}) or vector(0))[$__range:15s])
+100 * avg_over_time((max(store_readiness{job="api"}) or 0 * max(up{job="api"}))[$__range:15s])
 
 # Availability: % request không lỗi 5xx
 100 * (1 - (sum(increase(http_server_requests_seconds_count{job="api",status=~"5..",uri!~"/actuator.*"}[$__range])) or vector(0))

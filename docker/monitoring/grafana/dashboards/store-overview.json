@@ -44,7 +44,7 @@
       "id": 1,
       "type": "table",
       "title": "1. Cảnh báo đang bật",
-      "description": "Trống là tốt. Cột action nói việc cần làm.",
+      "description": "Trống là tốt. Việc cần làm: xem dòng action của cảnh báo trên trang Alerts của Prometheus.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -156,7 +156,7 @@
       "id": 3,
       "type": "stat",
       "title": "4. Sẵn sàng và uptime",
-      "description": "Uptime: % thời gian có ít nhất một backend sẵn sàng, trong khoảng đang xem.",
+      "description": "Uptime: % thời gian có ít nhất một backend sẵn sàng, trong khoảng đang xem. Lúc Prometheus không chạy thì không tính.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -257,7 +257,7 @@
         },
         {
           "refId": "B",
-          "expr": "100 * avg_over_time((max(store_readiness{job=\"api\"}) or vector(0))[$__range:15s])",
+          "expr": "100 * avg_over_time((max(store_readiness{job=\"api\"}) or 0 * max(up{job=\"api\"}))[$__range:15s])",
           "legendFormat": "Uptime %",
           "datasource": {
             "type": "prometheus",

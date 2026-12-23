@@ -234,7 +234,7 @@ Thêm `GRAFANA_ADMIN_PASSWORD` vào `.env`, rồi bật kèm Prometheus và Graf
 docker compose -f compose.yaml -f compose.monitoring.yaml up --build -d --wait
 ```
 
-- Grafana [127.0.0.1:3000](http://127.0.0.1:3000) (`admin` / `GRAFANA_ADMIN_PASSWORD`): dashboard
+- Grafana [127.0.0.1:3000](http://127.0.0.1:3000) (`admin` / `GRAFANA_ADMIN_PASSWORD`; đổi cổng bằng `GRAFANA_HOST_PORT`): dashboard
   "Store: giám sát hệ thống" có sẵn: 11 biểu đồ xếp theo thuộc tính chất lượng, và 6 biểu đồ trong phần "Điều tra"
   (mặc định thu gọn). Ý nghĩa và dấu hiệu xấu của từng biểu đồ: mục 5 của [yeu-cau-va-chi-so.md](docs/yeu-cau-va-chi-so.md).
 - Prometheus [127.0.0.1:9090/alerts](http://127.0.0.1:9090/alerts): 7 cảnh báo, mỗi cảnh báo ghi sẵn việc
