@@ -1,62 +1,12 @@
-# Bộ số đo và kế hoạch chốt Phase 2
+# Bộ số đo và cách đo so sánh
 
 Ngày 23/12/2026. Áp cho `main` tại `1c23515`, đã gồm giám sát OBS-01 (PR #21), Flash Sale (PR #23) và
 giới hạn chờ MySQL INFRA-01 (PR #24).
 Các ngưỡng là **đề xuất, nhóm chưa chốt**.
 
-## 1. Nguyên tắc chọn số đo
-
-Giữ một số đo khi nó trả lời được một trong ba câu hỏi, và không có số đo khác trả lời thay:
-
-1. Khách có bị ảnh hưởng không? (nhìn đầu tiên)
-2. Phần nào của hệ thống gây ra? (nhìn khi câu 1 có vấn đề)
-3. Thay đổi vừa làm tốt lên hay xấu đi? (đo tải trước/sau)
-
-## 2. Sáu chỉ số đánh giá hệ thống
-
-| Mã | Chỉ số | Ngưỡng đề xuất | Đo gần nhất |
-|---|---|---|---|
-| M1 | Availability: % request thành công (không lỗi 5xx, không timeout) | ≥ 99% ở 300 user, kể cả khi tắt một backend | 100% tới 400 user, 99,95% ở 500 user (10/12, 1 backend); 100% khi tắt một backend (13/12) |
-| M2 | p95 theo nhóm API ở 300 user | Xem sản phẩm và đơn của tôi ≤ 100 ms; đặt hàng ≤ 200 ms; đăng nhập ≤ 500 ms | 8 ms và 15 ms; 47 ms; 240 ms (10/12) |
-| M3 | Sức chứa: số user lớn nhất vẫn đạt M1 và M2 | ≥ 300 user | 400 user (10/12, 1 backend); chưa đo trên bản gộp |
-| M4 | Thông lượng một SKU nóng | ≥ 45 đơn/s | 37,8 đến 40,1 đơn/s ở 100 user (22/12); 22/11 là 46,9 |
-| M5 | Đúng dữ liệu: bán vượt tồn, đơn trùng, lệch kho, đơn đã báo thành công bị mất khi chuyển DB (RPO) | Bằng 0 | 0 (22/11, 08/12, 15/12) |
-| M6 | Thời gian phục hồi khi có sự cố (mục 2.1) | Phát hiện ≤ 30 s, phục hồi ≤ 30 s | Đạt ở mọi sự cố đã đo |
-
-M1, M2 và M6 xem được cả khi vận hành lẫn khi đo. M3 đến M5 chỉ đo bằng kịch bản.
-
-M4 cần xem lại: 22/11 đạt ở 100 và 200 user (46,9 và 48,5 đơn/s), nhưng bốn pha ngày 22/12 chỉ còn 37,8 đến 40,1 ở
-100 user. Chưa rõ do máy Kaggle hay do mỗi đơn ghi thêm dữ liệu (khóa chống trùng, lịch sử trạng thái). Đo lại ở mục 6.
-
-### 2.1 Phục hồi theo từng sự cố (M6)
-
-- **Phát hiện:** từ lúc gây lỗi tới lúc cảnh báo bật.
-- **Khách bị gián đoạn:** khoảng thời gian khách không dùng được dịch vụ.
-- **Phục hồi:** tới lúc phần bị hỏng làm việc lại bình thường.
-
-| Sự cố | Phát hiện | Khách bị gián đoạn | Phục hồi | Nguồn |
-|---|---:|---:|---:|---|
-| Mất 1 trong 2 backend | 14,3 s | 0 s | 12,5 s | Cảnh báo 22/12, còn lại 13/12 |
-| Chỉ có 1 backend và backend đó chết (đối chứng) | – | 26,3 s | 12,2 s | 13/12 |
-| MySQL dừng rồi bật lại | 9,4 s | Chưa đo | Sẵn sàng lại sau tối đa 2,8 s kể từ khi MySQL chạy | 22/12 |
-| Mất hẳn MySQL chính, chuyển sang replica (làm tay) | Chưa đo | 26 s | 26 s, trong đó 25,5 s là khởi động lại API | 15/12 |
-| Redis dừng | 9,2 s | 0 s, nhưng đăng xuất có thể không có hiệu lực | Circuit breaker đóng lại sau khoảng 15 s | Cảnh báo 22/12, còn lại 22/12 trên máy cá nhân |
-| Quá tải, rồi hạ về 300 user | – | – | Chưa đo (`recover_300`, LOAD-05) | – |
-
-Số 13/12 và 15/12 đo trước khi gộp code, cần chạy lại ở việc A4.
-
-### 2.2 Uptime và những chỉ số tương tự: lấy cái nào
-
-| Chỉ số | Kết luận | Lý do |
-|---|---|---|
-| Availability | **Lấy, là M1** | Thay cho "tỉ lệ lỗi 5xx": cùng dữ liệu, để cả hai là thừa |
-| Uptime | **Lấy, đặt trên dashboard** | % thời gian có ít nhất một backend sẵn sàng. Không đặt ngưỡng: hệ thống chỉ bật khi đo và demo, Prometheus giữ 2 ngày, nên không có cơ sở để nói "99,9%" |
-| Thời gian phục hồi (RTO), thời gian phát hiện | **Lấy, là M6** | Chứng minh trực tiếp nhân bản backend, circuit breaker và chuyển DB có tác dụng |
-| Dữ liệu mất khi sự cố (RPO) | **Lấy, gộp vào M5** | Cùng câu hỏi "dữ liệu có đúng không" |
-| MTBF, MTTR | **Không lấy** | Là trung bình của nhiều sự cố thật trong thời gian dài. Lỗi do nhóm chủ động gây ra thì khoảng cách giữa hai lần không có ý nghĩa; M6 thay cho MTTR |
-
-Uptime và availability khác nhau: tắt một trong hai backend thì uptime vẫn 100%, còn availability cho biết có request nào
-bị lỗi trong lúc chuyển hay không.
+Yêu cầu, thuộc tính chất lượng, bảy chỉ số M1–M7, màn hình giám sát và cảnh báo nằm ở
+[yeu-cau-va-chi-so.md](yeu-cau-va-chi-so.md). Kế hoạch nằm ở [ke-hoach.md](ke-hoach.md). File này chỉ giữ phần rà bộ số đo cũ và cách đo so sánh, nên bắt đầu
+từ mục 3.
 
 ## 3. Bộ số đo hiện có: thừa và thiếu
 
@@ -89,56 +39,11 @@ trùng với số request đang chờ kết nối; thời gian chạy job và th
 
 ## 4. Bộ gọn đề xuất
 
-### 4.1 Màn hình chính: 10 biểu đồ, theo thứ tự nhìn
-
-| # | Biểu đồ | Nguồn (Prometheus) | Dấu hiệu xấu |
-|---|---|---|---|
-| 1 | Cảnh báo đang bật | `ALERTS{alertstate="firing"}` | Có dòng bất kỳ |
-| 2 | Backend sẵn sàng, kèm uptime trong khoảng đang xem | `up`, `store_readiness` | Về 0; uptime dưới 100% |
-| 3 | Availability | `http_server_requests_seconds_count` | Dưới 99% |
-| 4 | p95 theo nhóm: xem, đặt hàng, đăng nhập | `http_server_requests_seconds_bucket` | Vượt M2 |
-| 5 | Request/giây theo backend | `http_server_requests_seconds_count` | Lệch hẳn giữa 2 backend |
-| 6 | Đơn tạo mới và đơn gửi lại mỗi phút | `store_orders_placed_total` | Về 0 khi vẫn có khách |
-| 7 | Lỗi theo code | `store_api_errors_total` | Một code tăng vọt |
-| 8 | Kết nối DB: đang chờ, quá hạn | `hikaricp_connections_pending`, `_timeout_total` | Trên 0 kéo dài |
-| 9 | CPU và heap (%) | `process_cpu_usage`, `jvm_memory_used_bytes` / `_max_bytes` | Trên 80% kéo dài |
-| 10 | Redis chạy dự phòng theo chức năng | `store_redis_fallback_total` | Trên 0 |
-
-Biểu đồ 1–6 trả lời "khách có bị ảnh hưởng không". Biểu đồ 7–10 trả lời "do đâu".
-
-Công thức cho biểu đồ 2 và 3 (chưa thử trên Prometheus, kiểm khi làm B2):
-
-```promql
-# Uptime: % thời gian có ít nhất một backend sẵn sàng. Mất hết backend thì tính là 0.
-100 * avg_over_time((max(store_readiness{job="api"}) or vector(0))[$__range:15s])
-
-# Availability: % request không lỗi 5xx
-100 * (1 - (sum(increase(http_server_requests_seconds_count{job="api",status=~"5..",uri!~"/actuator.*"}[$__range])) or vector(0))
-         / sum(increase(http_server_requests_seconds_count{job="api",uri!~"/actuator.*"}[$__range])))
-```
-
-Hai công thức này đo từ phía backend, nên không thấy lúc Nginx chết hoặc request không tới được backend. Khi diễn tập sự cố,
-lấy availability từ phía khách (Locust hoặc script kiểm).
-
-### 4.2 Phần "Điều tra", mặc định thu gọn: 6 biểu đồ
-
-Tỉ lệ trúng cache, p99 theo API, thời gian GC, bulkhead từ chối, transaction quá hạn, lần chạy job.
-Thêm độ trễ replica khi bật L9.
+Màn hình chính, phần điều tra và cảnh báo: mục 5 của [yeu-cau-va-chi-so.md](yeu-cau-va-chi-so.md).
 
 Bỏ hẳn 4 biểu đồ: chờ lấy kết nối, chờ bulkhead, thời gian chạy job, thread Tomcat.
 
-### 4.3 Sáu cảnh báo
-
-| Cảnh báo | Điều kiện | Mức |
-|---|---|---|
-| Backend mất liên lạc | `up == 0` trong 10 s (đã có) | Nghiêm trọng |
-| Backend chưa sẵn sàng | `store_readiness == 0` trong 5 s (đã có) | Nghiêm trọng |
-| Thu hồi token không có Redis | Dự phòng `token_revocation` tăng (đã có) | Nghiêm trọng |
-| 5xx cao | Trên 1% trong 1 phút **và** ít nhất 1 request/s (sửa) | Cảnh báo |
-| Xem sản phẩm chậm | p95 trên 100 ms trong 5 phút (mới) | Cảnh báo |
-| Hết kết nối DB | Có request chờ kết nối liên tục 30 s (mới) | Cảnh báo |
-
-### 4.4 Cấu hình xuất số đo
+### 4.1 Cấu hình xuất số đo
 
 Chỉ xuất những nhóm dùng tới, và thay biểu đồ phân bố khoảng 50 mốc bằng 7 mốc khớp ngưỡng:
 
@@ -180,45 +85,7 @@ management:
 
 ## 5. Việc đã xong và việc còn lại
 
-Nguyên tắc: không thêm design pattern chỉ để có. Một việc được làm khi nó sửa một lỗ hổng đã kiểm chứng, hoặc cần để chứng
-minh một chỉ số ở mục 2.
-
-### 5.1 Theo thuộc tính chất lượng, xếp theo mức ưu tiên
-
-| Ưu tiên | Thuộc tính | Vì sao quan trọng với cửa hàng | Đã xong | Còn lại |
-|---|---|---|---|---|
-| 1. Bắt buộc | Đúng dữ liệu (kho, tiền, đơn) | Bán vượt tồn hoặc trùng đơn là mất tiền thật | Trừ kho nguyên tử, chống trùng đơn, vòng đời và lịch sử đơn, khóa phiên bản khi admin sửa, cập nhật giỏ nguyên tử, kiểm lại giá Flash Sale | A2 |
-| 2. Bắt buộc | Sẵn sàng và phục hồi | Hệ thống ngừng là ngừng bán | 2 backend sau Nginx, circuit breaker Redis, replica, backup, chuyển DB làm tay, kiểm tra sẵn sàng, 4 cảnh báo | A1, A4 |
-| 3. Bắt buộc | Hiệu năng | Xem và tìm sản phẩm chiếm 75% tải | Cache sản phẩm, giới hạn BCrypt đồng thời, bỏ N+1 và thêm index tìm đơn | B1, B2, A5 |
-| 4. Bắt buộc ở mức cơ bản | Bảo mật tài khoản | Lộ tài khoản, dò mật khẩu | JWT thu hồi được, giới hạn đăng nhập dùng chung 2 backend, phân quyền admin | A3, B3 |
-| 5. Đủ dùng | Theo dõi vận hành, dễ sửa | Phục vụ bốn mục trên | Prometheus, Grafana, mã tra cứu request, kiến trúc hexagonal có ArchUnit kiểm | B2 |
-
-### 5.2 Nhóm A: phải xong trước khi nộp, theo thứ tự
-
-| Mã | Việc | Người | Xong khi |
-|---|---|---|---|
-| A0 | Chốt 6 chỉ số và ngưỡng ở mục 2; merge kịch bản `stress_1000` | Cả nhóm, Hiếu | Ngưỡng ghi vào `performance/README.md` |
-| A1 | **Xong 23/12.** Mất MySQL thì báo lỗi nhanh (PR #24) | Sơn | Lượt đọc sản phẩm chậm nhất khi tắt MySQL: 60 s còn 4,2 s |
-| A2 | Giới hạn đơn PENDING và suất Flash Sale mỗi khách, bật tự hủy đơn quá hạn, giới hạn 50 loại trong giỏ | Sơn, Duy | CART-02, ORDER-06, STATUS-04 đạt; một khách không giữ hết suất Flash Sale |
-| A3 | Lấy IP thật từ Nginx cho giới hạn đăng nhập; giới hạn cả API đổi mật khẩu | Đăng | RATE-02, RATE-03 đạt |
-| A4 | Ngừng thêm tính năng; chạy mục 7 của kịch bản trên Docker | Hiếu, Sơn | Không còn dòng "Chưa chạy" ở mục 7; bảng 2.1 đo lại đủ |
-| A5 | Đo tải bản cuối và so với baseline (mục 6) | Hiếu | Bảng mục 6 đủ số |
-| A6 | README, đặc tả, sheet tiến độ, ADR Flash Sale, báo cáo | Duy | Tài liệu khớp với commit nộp |
-
-### 5.3 Nhóm B: nên làm nếu còn thời gian, phải xong trước A4
-
-| Mã | Việc | Người | Lý do |
-|---|---|---|---|
-| B1 | Cache danh sách Flash Sale (dùng lại cache sẵn có, 5–10 s) | Duy | Trình duyệt hỏi lại mỗi 15 s, lần nào cũng đọc DB |
-| B2 | Rút gọn số đo theo mục 4; đếm cả lỗi 500 ngoài dự kiến | Sơn | Giám sát đang tốn thêm 12–32 điểm % CPU, ảnh hưởng thẳng tới lượt đo cuối |
-| B3 | Thu hồi token không phụ thuộc Redis (migration V7) | Đăng | Chỉ hở khi Redis chết đúng lúc khách đăng xuất; token tự hết hạn sau 15 phút |
-
-Việc nào trong nhóm B không kịp thì ghi vào "hạn chế đã biết" trong báo cáo.
-
-### 5.4 Không làm trong Phase 2
-
-Hàng đợi đặt hàng, Strategy cho giá, refresh token, tự động chuyển DB, chống cache stampede, tách `OrderService` (ARCH-02).
-Chưa có số đo nào cho thấy cần, và sửa luồng đặt hàng lúc sắp nộp thì rủi ro hơn lợi ích.
+Đã chuyển sang [ke-hoach.md](ke-hoach.md). Mã A0–A6, B1–B3 dùng ở đây được đối chiếu trong cột "Mã cũ" của bảng tổng quan.
 
 ## 6. Đo lại và so sánh từ baseline
 
@@ -240,7 +107,7 @@ Các cột p95 lấy ở 400 user, mức mà baseline bắt đầu vượt ngư�
 | 1 | `stress` tại `98a9ba9` (cùng mã ứng dụng với `60864d7`, có sẵn thang tải tới 500 user) | Chính lượt 16/11 | Máy Kaggle hôm nay có cho cùng kết quả không. Lệch nhiều thì phải chạy lại cả mốc 1 và 2 |
 | 2 | `stress` | Mốc 0, 1, 2 | M1, M2 |
 | 3 | `stress_1000` | – | M3, và có tự hồi phục sau quá tải không |
-| 4 | `hotspot` | 22/11 | M4, M5: có thật sự giảm từ khoảng 47 xuống 38–40 đơn/s không |
+| 4 | `hotspot` | 22/11 | M4, M5: 0 sai lệch; có thật sự giảm từ khoảng 47 xuống 38–40 đơn/s không |
 | 5 | `retry` | 08/12 | M5: đơn trùng |
 | 6 | `soak` (300 user, 30 phút) | – | Bộ nhớ, độ trễ có tăng dần không |
 | 7 | Diễn tập sự cố trên Docker (A4) | 13/12, 15/12, 22/12 | M6 |

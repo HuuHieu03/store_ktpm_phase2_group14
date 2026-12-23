@@ -63,6 +63,10 @@ public class FlashSaleService {
                 .collect(Collectors.toMap(FlashSale::productId, Function.identity()));
     }
 
+    int claimedBy(FlashSale sale, Long userId) {
+        return sales.claimedBy(sale.id(), userId);
+    }
+
     void claim(FlashSale sale, Long orderId, int quantity) {
         sales.claim(sale.id(), orderId, quantity);
     }

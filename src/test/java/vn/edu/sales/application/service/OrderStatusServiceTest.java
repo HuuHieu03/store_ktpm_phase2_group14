@@ -43,7 +43,7 @@ class OrderStatusServiceTest {
         when(users.findByEmail("admin@example.com"))
                 .thenReturn(Optional.of(new User(4L, "admin@example.com", "hash",
                         "Admin", Role.ADMIN, UserStatus.ACTIVE, null)));
-        when(users.findByEmail("customer@example.com"))
+        when(users.findByEmailForUpdate("customer@example.com"))
                 .thenReturn(Optional.of(new User(3L, "customer@example.com", "hash",
                         "Customer", Role.CUSTOMER, UserStatus.ACTIVE, null)));
     }

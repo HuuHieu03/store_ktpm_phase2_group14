@@ -11,6 +11,7 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import vn.edu.sales.api.system.common.RequestIdFilter;
+import vn.edu.sales.infrastructure.redis.RedisCircuitBreaker;
 
 import java.time.Duration;
 
@@ -94,6 +95,42 @@ class AuthRateLimitFilterTest {
         verify(chain).doFilter(any(), any());
         assertThat(registry.get("store.redis.fallback").tags("component", "rate_limit", "reason", "error").counter().count())
                 .isEqualTo(1);
+    }
+
+    private int statusOf(AuthRateLimitFilter filter, String path, String remote, String realIp, String forwarded)
+            throws Exception {
+        var req = new MockHttpServletRequest("POST", path);
+        req.setRemoteAddr(remote);
+        if (realIp != null) req.addHeader("X-Real-IP", realIp);
+        if (forwarded != null) req.addHeader("X-Forwarded-For", forwarded);
+        var res = new MockHttpServletResponse();
+        filter.doFilter(req, res, mock(FilterChain.class));
+        return res.getStatus();
+    }
+
+    @Test
+    void headersTypedByTheClientDoNotResetTheLimit() throws Exception {
+        var filter = new AuthRateLimitFilter(true, 2, Duration.ofMinutes(1), json);
+        for (int i = 0; i < 2; i++)
+            assertThat(statusOf(filter, "/api/auth/login", "10.0.0.9", "1.1.1." + i, "2.2.2." + i)).isEqualTo(200);
+        assertThat(statusOf(filter, "/api/auth/login", "10.0.0.9", "1.1.1.9", "2.2.2.9")).isEqualTo(429);
+    }
+
+    @Test
+    void behindTheProxyClientsAreToldApartByTheConfiguredHeaderOnly() throws Exception {
+        var filter = new AuthRateLimitFilter(true, 2, Duration.ofMinutes(1), json, false, null,
+                new RedisCircuitBreaker(), new SimpleMeterRegistry(), "X-Real-IP");
+        for (int i = 0; i < 2; i++)
+            assertThat(statusOf(filter, "/api/auth/login", "172.20.0.5", "1.1.1.1", "2.2.2." + i)).isEqualTo(200);
+        assertThat(statusOf(filter, "/api/auth/login", "172.20.0.5", "1.1.1.1", "2.2.2.9")).isEqualTo(429);
+        assertThat(statusOf(filter, "/api/auth/login", "172.20.0.5", "1.1.1.2", null)).isEqualTo(200);
+    }
+
+    @Test
+    void limitsPasswordChanges() throws Exception {
+        var filter = new AuthRateLimitFilter(true, 1, Duration.ofMinutes(1), json);
+        assertThat(statusOf(filter, "/api/users/me/password", "10.0.0.8", null, null)).isEqualTo(200);
+        assertThat(statusOf(filter, "/api/users/me/password", "10.0.0.8", null, null)).isEqualTo(429);
     }
 
     @Test

@@ -66,6 +66,11 @@ public class OrderRepositoryAdapter implements OrderRepository {
     }
 
     @Override
+    public int countPending(Long userId) {
+        return Math.toIntExact(repository.countByUserIdAndStatus(userId, OrderStatus.PENDING));
+    }
+
+    @Override
     public List<Order> findAllByUserId(Long userId) {
         return repository.findAllByUserIdOrderByCreatedAtDesc(userId).stream().map(this::toDomain).toList();
     }

@@ -36,8 +36,8 @@ Trên Windows với Node 20, `npm test` báo không tìm thấy file vì `*.test
 | AUTH-05 | Đăng xuất ở node 1, dùng lại token ở node 2 | 401 | Đạt |
 | AUTH-06 | Đổi mật khẩu ở node 1, dùng token cũ ở node 2 | 401 | Đạt |
 | RATE-01 | 25 lần đăng nhập sai từ một IP, chia đều 2 node | 20 lần đầu qua, 5 lần sau 429 | Đạt |
-| RATE-02 | 40 lần đăng nhập sai, mỗi lần đổi giá trị đầu của `X-Forwarded-For` | Vẫn bị 429 | **Lỗ hổng**: 0 lần 429 |
-| RATE-03 | 30 lần gọi đổi mật khẩu với mật khẩu hiện tại sai | Bị 429 | **Lỗ hổng**: toàn 401 |
+| RATE-02 | 40 lần đăng nhập sai, mỗi lần đổi giá trị đầu của `X-Forwarded-For` | Vẫn bị 429 | Đạt 23/12 (jar, H2): 20 lần 401, 20 lần 429. Trước đó: 0 lần 429 |
+| RATE-03 | 30 lần gọi đổi mật khẩu với mật khẩu hiện tại sai | Bị 429 | Đạt 23/12 (jar, H2): 20 lần 401, 10 lần 429. Trước đó: toàn 401 |
 
 RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_forwarded_for` nối IP thật vào sau giá trị client gửi).
 
@@ -55,14 +55,14 @@ RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_f
 | Mã | Các bước | Mong đợi | Kết quả |
 |---|---|---|---|
 | CART-01 | Checkout giỏ | 201, giỏ trống | Đạt |
-| CART-02 | Thêm 55 loại sản phẩm vào giỏ | Từ loại thứ 51 trả 409 (sheet, V5) | **Lỗ hổng**: nhận cả 55 |
+| CART-02 | Thêm 55 loại sản phẩm vào giỏ | Từ loại thứ 51 trả 409 (sheet, V5) | Đạt 23/12 (jar, H2): 50 loại được nhận, 5 loại bị 409. Trước đó: nhận cả 55 |
 | CART-03 | Nhiều request cùng thêm một món | Đều 200, không trùng khoá | CI |
 | ORDER-01 | 60 đơn đồng thời vào SKU còn 20, qua 2 node | 20 đơn 201, 40 đơn 409, tồn 0 | Đạt |
 | ORDER-02 | 4 request đồng thời cùng `Idempotency-Key`, qua 2 node | 1 đơn, trừ kho 1 lần | Đạt |
 | ORDER-03 | Cùng key nhưng khác nội dung | 422 | Đạt |
 | ORDER-04 | `quantity=0`; `items` rỗng | 400 | Đạt |
 | ORDER-05 | Khách B xem và huỷ đơn của khách A | 404 | Đạt |
-| ORDER-06 | Một khách tạo 30 đơn PENDING, vét hết 30 tồn | Bị chặn ở một ngưỡng | **Lỗ hổng**: giữ hết kho |
+| ORDER-06 | Một khách tạo 30 đơn PENDING, vét hết 30 tồn | Bị chặn ở một ngưỡng | Đạt 23/12 (jar, H2): gửi đồng thời 30, 10 đơn 201, 20 lần 409. Trước đó: giữ hết kho |
 
 ## 5. Vòng đời đơn
 
@@ -71,7 +71,7 @@ RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_f
 | STATUS-01 | 4 request huỷ đồng thời một đơn, qua 2 node | Đều 200, hoàn kho 1 lần | Đạt |
 | STATUS-02 | Admin xác nhận cùng lúc khách huỷ | Một bên thắng, tồn kho khớp trạng thái cuối | Đạt |
 | STATUS-03 | PENDING sang SHIPPING hoặc COMPLETED | 409 | Đạt |
-| STATUS-04 | Bật `ORDER_EXPIRY_ENABLED=true`, `ORDER_PENDING_TTL=1m`, để đơn PENDING quá hạn | Tự huỷ, hoàn kho 1 lần, lịch sử ghi `SYSTEM` | Chưa chạy qua API |
+| STATUS-04 | Bật `ORDER_EXPIRY_ENABLED=true`, `ORDER_PENDING_TTL=1m`, để đơn PENDING quá hạn | Tự huỷ, hoàn kho 1 lần, lịch sử ghi `SYSTEM` | Đạt 23/12 (jar, H2), TTL 10 s |
 
 ## 6. Giao diện
 

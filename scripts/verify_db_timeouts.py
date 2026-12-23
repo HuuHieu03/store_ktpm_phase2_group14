@@ -199,7 +199,9 @@ class Stack:
                     "REDIS_HOST_PORT": str(free_port()), "MYSQL_USER": "check_user",
                     "MYSQL_PASSWORD": secrets.token_hex(16), "MYSQL_ROOT_PASSWORD": secrets.token_hex(16),
                     "JWT_SECRET": base64.b64encode(secrets.token_bytes(48)).decode(),
-                    "BOOTSTRAP_ADMIN_EMAIL": "", "BOOTSTRAP_ADMIN_PASSWORD": ""}
+                    "BOOTSTRAP_ADMIN_EMAIL": "", "BOOTSTRAP_ADMIN_PASSWORD": "",
+                    # One customer places every order of a step, and nobody confirms them.
+                    "ORDER_MAX_PENDING": "1000000"}
         for name in OLD_LIMITS:
             self.env.pop(name, None)
         self.env.update(limits or {})

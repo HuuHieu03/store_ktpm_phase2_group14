@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import vn.edu.sales.application.port.out.*;
 import vn.edu.sales.application.services.FlashSaleService;
 import vn.edu.sales.application.services.OrderService;
+import vn.edu.sales.application.services.PurchaseLimits;
 import vn.edu.sales.domain.exception.BusinessConflictException;
 import vn.edu.sales.domain.model.*;
 
@@ -43,11 +44,11 @@ class OrderServiceTest {
             }
         };
         service = new OrderService(orders, products, users, transactions, inventory, searches,
-                idempotency, mock(FlashSaleService.class), java.time.Duration.ofSeconds(10));
+                idempotency, mock(FlashSaleService.class), java.time.Duration.ofSeconds(10), new PurchaseLimits(50, 10, 5));
         when(users.findByEmail("admin@example.com"))
                 .thenReturn(Optional.of(new User(4L, "admin@example.com", "hash",
                         "Admin", Role.ADMIN, UserStatus.ACTIVE, null)));
-        when(users.findByEmail("customer@example.com"))
+        when(users.findByEmailForUpdate("customer@example.com"))
                 .thenReturn(Optional.of(new User(3L, "customer@example.com", "hash",
                         "Customer", Role.CUSTOMER, UserStatus.ACTIVE, null)));
     }
@@ -87,7 +88,8 @@ class OrderServiceTest {
                 .isInstanceOf(BusinessConflictException.class);
 
         verify(products, never()).decreaseStock(anyLong(), anyInt());
-        verifyNoInteractions(orders, inventory);
+        verify(orders, never()).save(any());
+        verifyNoInteractions(inventory);
     }
 
     @Test
@@ -101,7 +103,8 @@ class OrderServiceTest {
                 .isInstanceOf(BusinessConflictException.class)
                 .hasMessageContaining("Không đủ tồn kho");
 
-        verifyNoInteractions(orders, inventory);
+        verify(orders, never()).save(any());
+        verifyNoInteractions(inventory);
     }
 
     @Test
@@ -117,7 +120,7 @@ class OrderServiceTest {
 
     @Test
     void inactiveCustomerThrowsException() {
-        when(users.findByEmail("locked@example.com"))
+        when(users.findByEmailForUpdate("locked@example.com"))
                 .thenReturn(Optional.of(new User(4L, "locked@example.com", "hash",
                         "Locked", Role.CUSTOMER, UserStatus.LOCKED, null)));
 

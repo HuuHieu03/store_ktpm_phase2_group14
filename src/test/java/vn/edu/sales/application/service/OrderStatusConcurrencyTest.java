@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.datasource.url=jdbc:h2:mem:l6-order-status;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;LOCK_TIMEOUT=15000",
         "spring.datasource.hikari.maximum-pool-size=48",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.seed.enabled=false",
-        "app.order.placement-timeout=2s",
+        "app.order.placement-timeout=2s", "app.order.max-pending-per-customer=100",
         // The job bean exists (enabled), but never fires by itself: tests call it.
         "app.order.expiry.enabled=true", "app.order.expiry.pending-ttl=30m", "app.order.expiry.interval=PT24H"
 })

@@ -14,4 +14,6 @@ public interface FlashSaleStore {
     boolean stop(Long id, Instant now);
     void claim(Long saleId, Long orderId, int quantity);
     void release(Long orderId);
+    /** Units of the sale in this customer's orders; cancelled orders have given theirs back. */
+    int claimedBy(Long saleId, Long userId);
 }

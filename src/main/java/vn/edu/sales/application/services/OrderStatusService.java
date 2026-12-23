@@ -43,7 +43,8 @@ public class OrderStatusService {
      */
     public Order cancelMine(String customerEmail, Long id) {
         return transactionRunner.execute(timeout, () -> {
-            User user = userRepository.findByEmail(customerEmail.toLowerCase(Locale.ROOT))
+            // Same lock order as placing an order (user, order, product): the history row needs the user row too.
+            User user = userRepository.findByEmailForUpdate(customerEmail.toLowerCase(Locale.ROOT))
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng"));
             if (user.status() != UserStatus.ACTIVE)
                 throw new BusinessConflictException("Tài khoản khách hàng không ở trạng thái hoạt động");

@@ -27,7 +27,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:flash;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
-        "spring.jpa.hibernate.ddl-auto=create-drop", "app.seed.enabled=false"
+        "spring.jpa.hibernate.ddl-auto=create-drop", "app.seed.enabled=false",
+        "app.order.max-flash-sale-units-per-customer=10"
 })
 @AutoConfigureMockMvc
 @TestExecutionListeners(DependencyInjectionTestExecutionListener.class)

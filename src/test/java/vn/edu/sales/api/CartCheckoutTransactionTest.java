@@ -215,7 +215,13 @@ class CartCheckoutTransactionTest {
             Future<Integer> b = executor.submit(() -> { start.await(); return checkoutStatus(two); });
             start.countDown();
             assertThat(probe.auditReached.await(15, TimeUnit.SECONDS)).as("first checkout wrote audit").isTrue();
-            assertThat(probe.contenders.await(15, TimeUnit.SECONDS)).as("both checkouts entered cart locking").isTrue();
+            if (one.equals(two)) {
+                // The second request waits for the customer's row, before it can reach the cart.
+                Thread.sleep(300);
+                assertThat(a.isDone() || b.isDone()).as("second checkout waits for the first").isFalse();
+            } else {
+                assertThat(probe.contenders.await(15, TimeUnit.SECONDS)).as("both checkouts entered cart locking").isTrue();
+            }
             probe.release.countDown();
             return List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS));
         } finally {
