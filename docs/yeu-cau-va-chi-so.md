@@ -198,14 +198,14 @@ bị lỗi trong lúc chuyển hay không.
 ## 5. Giám sát khi vận hành
 
 M3 và M4 chỉ đo được bằng kịch bản tải, M7 bằng kịch bản kiểm thử. Khi vận hành chỉ theo dõi các dấu hiệu dưới đây.
-Phần lớn số đo đã được xuất ra; màn hình và cảnh báo theo bản này **chưa làm** (việc B2).
+Màn hình và cảnh báo dưới đây đã có trong `docker/monitoring/`.
 
 ### 5.1 Màn hình chính: 11 biểu đồ, xếp theo thuộc tính
 
 | # | Thuộc tính | Biểu đồ | Nguồn (Prometheus) | Dấu hiệu xấu |
 |---|---|---|---|---|
 | 1 | Tất cả | Cảnh báo đang bật | `ALERTS{alertstate="firing"}` | Có dòng bất kỳ |
-| 2 | Đúng dữ liệu | Số sai lệch khi đối soát | `store_data_mismatch` (**cần thêm**, mục 5.3) | Khác 0 |
+| 2 | Đúng dữ liệu | Số sai lệch khi đối soát | `store_data_mismatch` (mục 5.3) | Khác 0 |
 | 3 | Đúng dữ liệu | Đơn tạo mới và đơn gửi lại mỗi phút | `store_orders_placed_total` | Đơn mới về 0 khi vẫn có khách |
 | 4 | Sẵn sàng | Backend sẵn sàng, kèm uptime | `up`, `store_readiness` | Về 0; uptime dưới 100% |
 | 5 | Sẵn sàng | Availability (M1) | `http_server_requests_seconds_count` | Dưới 99% |
@@ -216,11 +216,11 @@ Phần lớn số đo đã được xuất ra; màn hình và cảnh báo theo b
 | 10 | Hiệu năng | CPU và heap (%) | `process_cpu_usage`, `jvm_memory_used_bytes` / `_max_bytes` | Trên 80% kéo dài |
 | 11 | Bảo mật, sẵn sàng | Lỗi theo code | `store_api_errors_total` | `TOO_MANY_REQUESTS`, `INVALID_CREDENTIALS` tăng vọt: có người dò mật khẩu. 5xx tăng: hệ thống hỏng |
 
-Công thức cho biểu đồ 4 và 5 (chưa thử trên Prometheus, kiểm khi làm B2):
+Công thức cho biểu đồ 4 và 5:
 
 ```promql
 # Uptime: % thời gian có ít nhất một backend sẵn sàng. Mất hết backend thì tính là 0.
-100 * avg_over_time((max(store_readiness{job="api"}) or vector(0))[$__range:15s])
+100 * avg_over_time((max(store_readiness{job="api"}) or 0 * max(up{job="api"}))[$__range:15s])
 
 # Availability: % request không lỗi 5xx
 100 * (1 - (sum(increase(http_server_requests_seconds_count{job="api",status=~"5..",uri!~"/actuator.*"}[$__range])) or vector(0))
@@ -235,10 +235,10 @@ lấy availability từ phía khách (Locust hoặc script kiểm).
 Tỉ lệ trúng cache, p99 theo API, thời gian GC, bulkhead từ chối, transaction quá hạn, lần chạy job.
 Thêm độ trễ replica khi bật L9.
 
-### 5.3 Đối soát dữ liệu: phần còn thiếu quan trọng nhất
+### 5.3 Đối soát dữ liệu
 
-Đúng dữ liệu đứng hạng 1 nhưng khi vận hành **không có gì theo dõi nó**: nếu kho lệch, mọi biểu đồ hiện có vẫn xanh.
-Đề xuất một job đọc mỗi 5 phút, chạy bốn câu dưới đây và xuất `store_data_mismatch{check=...}`:
+Đúng dữ liệu đứng hạng 1, mà nếu kho lệch thì mọi biểu đồ khác vẫn xanh. `DataConsistencyJob` chạy mỗi 5 phút trên từng backend,
+chỉ đọc, xuất `store_data_mismatch{check=...}`. Câu nào không chạy được thì **không có số**, không giữ số 0 cũ:
 
 ```sql
 -- stock: tồn kho khác tổng biến động (BR-1)
@@ -266,13 +266,13 @@ MySQL với nhiều dữ liệu; nếu chậm thì chỉ quét đơn trong 24 gi
 
 | Cảnh báo | Điều kiện | Mức | Làm gì |
 |---|---|---|---|
-| Dữ liệu sai lệch | `store_data_mismatch > 0` (mới) | Nghiêm trọng | Tạm dừng bán SKU liên quan, đối chiếu lịch sử kho, sửa bằng API điều chỉnh kho |
+| Dữ liệu sai lệch | `store_data_mismatch > 0` | Nghiêm trọng | Tạm dừng bán SKU liên quan, đối chiếu lịch sử kho, sửa bằng API điều chỉnh kho |
 | Backend mất liên lạc | `up == 0` trong 10 giây (đã có) | Nghiêm trọng | Xem log, khởi động lại backend đó; backend còn lại vẫn phục vụ |
 | Backend chưa sẵn sàng | `store_readiness == 0` trong 5 giây (đã có) | Nghiêm trọng | Kiểm MySQL; mất hẳn thì chạy quy trình chuyển sang replica |
 | Thu hồi token không có Redis | Dự phòng `token_revocation` tăng (đã có) | Nghiêm trọng | Bật lại Redis; nghi lộ token thì đổi `JWT_SECRET` |
-| 5xx cao | Trên 1% trong 1 phút **và** ít nhất 1 request/giây (sửa) | Cảnh báo | Xem biểu đồ 11 để biết code, dò log bằng mã tra cứu |
-| Xem sản phẩm chậm | p95 trên 100 ms trong 5 phút (mới) | Cảnh báo | Xem CPU, kết nối DB, tỉ lệ trúng cache |
-| Hết kết nối DB | Có request chờ kết nối liên tục 30 giây (mới) | Cảnh báo | Tìm transaction chạy lâu (`SHOW PROCESSLIST`) |
+| 5xx cao | Trên 1% trong 1 phút **và** ít nhất 1 request/giây | Cảnh báo | Xem biểu đồ 11 để biết code, dò log bằng mã tra cứu |
+| Xem sản phẩm chậm | p95 trên 100 ms trong 5 phút, và ít nhất 1 request/giây | Cảnh báo | Xem CPU, kết nối DB, tỉ lệ trúng cache |
+| Hết kết nối DB | Có request chờ kết nối liên tục 30 giây | Cảnh báo | Tìm transaction chạy lâu (`SHOW PROCESSLIST`) |
 
 ## 6. Chỗ còn hở
 

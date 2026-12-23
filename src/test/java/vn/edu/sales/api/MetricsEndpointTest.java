@@ -114,6 +114,9 @@ class MetricsEndpointTest extends MemberAApiTestSupport {
         assertThat(delta(before, after, "http_server_requests_seconds_count",
                 "uri=\"/api/products/{id}\"", "status=\"200\"", "backend=\"local\"")).isEqualTo(2);
         assertThat(after).contains("http_server_requests_seconds_bucket{");
+        assertThat(after.lines().filter(line -> line.startsWith("http_server_requests_seconds_bucket{"))
+                .map(line -> line.replaceAll(".*le=\"([^\"]+)\".*", "$1")).distinct())
+                .containsExactlyInAnyOrder("0.05", "0.1", "0.2", "0.5", "1.0", "2.0", "5.0", "+Inf");
         // O-2
         assertThat(delta(before, after, "store_api_errors_total", "code=\"RESOURCE_NOT_FOUND\"")).isEqualTo(1);
         assertThat(delta(before, after, "store_api_errors_total", "code=\"UNAUTHORIZED\"")).isEqualTo(1);
@@ -122,7 +125,9 @@ class MetricsEndpointTest extends MemberAApiTestSupport {
         assertThat(delta(before, after, "store_api_errors_total", "code=\"TOO_MANY_REQUESTS\"")).isEqualTo(tooMany);
         // O-3 and O-4
         assertThat(after).contains("hikaricp_connections_active{", "hikaricp_connections_pending{",
-                "process_cpu_usage{", "jvm_memory_used_bytes{", "jvm_threads_live_threads{");
+                "process_cpu_usage{", "jvm_memory_used_bytes{", "jvm_memory_max_bytes{");
+        // Nothing nobody looks at
+        assertThat(after).doesNotContain("tomcat_", "jvm_threads_", "jvm_classes_", "logback_", "system_cpu_");
         // O-5
         assertThat(delta(before, after, "store_auth_bulkhead_calls_total", "result=\"rejected\"")).isEqualTo(busy);
         assertThat(after).contains("store_auth_bulkhead_available{");
@@ -141,6 +146,8 @@ class MetricsEndpointTest extends MemberAApiTestSupport {
         // O-9
         assertThat(sum(after, "tasks_scheduled_execution_seconds_count",
                 "code_function=\"deleteExpiredKeys\"", "outcome=\"SUCCESS\"")).isPositive();
+        assertThat(after).contains("store_data_mismatch{", "check=\"stock\"", "check=\"total\"", "check=\"restore\"",
+                "check=\"quota\"");
         // Readiness (mục 3.2 của plan)
         assertThat(sum(after, "store_readiness")).isEqualTo(1);
         assertThat(sum(after, "store_db_reachable")).isEqualTo(1);

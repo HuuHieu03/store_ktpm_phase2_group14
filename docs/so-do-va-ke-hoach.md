@@ -23,7 +23,7 @@ từ mục 3.
 
 ### 3.2 Khi vận hành (Prometheus và Grafana)
 
-Hiện có 21 biểu đồ, 4 cảnh báo. Một backend xuất 1.402 chuỗi dữ liệu, trong đó 1.026 chuỗi là biểu đồ phân bố độ trễ.
+**Đã xử lý 23/12 ở bước 9b.** Trước đó có 21 biểu đồ, 4 cảnh báo; một backend xuất 1.402 chuỗi dữ liệu, trong đó 1.026 chuỗi là biểu đồ phân bố độ trễ.
 
 **Thừa:** `store_db_reachable` gần trùng `store_readiness`; tỉ lệ 4xx trùng với "lỗi theo code"; thời gian chờ kết nối
 trùng với số request đang chờ kết nối; thời gian chạy job và thời gian chờ bulkhead hiếm khi giúp quyết định gì.
@@ -37,7 +37,7 @@ trùng với số request đang chờ kết nối; thời gian chạy job và th
 | Mức tải tối thiểu cho cảnh báo 5xx | Lúc vắng khách, 1 lỗi trên 50 request cũng báo động |
 | Độ trễ replica (khi bật L9) | Không biết danh mục đang đọc từ server nào, cũ bao lâu |
 
-## 4. Bộ gọn đề xuất
+## 4. Bộ gọn (đã áp dụng 23/12)
 
 Màn hình chính, phần điều tra và cảnh báo: mục 5 của [yeu-cau-va-chi-so.md](yeu-cau-va-chi-so.md).
 
@@ -53,20 +53,22 @@ management:
   metrics:
     enable:
       all: false
-      http.server.requests: true
-      hikaricp.connections: true
-      process.cpu.usage: true
-      jvm.memory: true
-      jvm.gc.pause: true
-      cache.gets: true
-      tasks.scheduled.execution: true
-      store: true
+      http.server.requests: ${APP_METRICS_ENABLED:true}
+      hikaricp.connections: ${APP_METRICS_ENABLED:true}
+      process.cpu.usage: ${APP_METRICS_ENABLED:true}
+      jvm.memory: ${APP_METRICS_ENABLED:true}
+      jvm.gc.pause: ${APP_METRICS_ENABLED:true}
+      cache.gets: ${APP_METRICS_ENABLED:true}
+      tasks.scheduled.execution: ${APP_METRICS_ENABLED:true}
+      store: ${APP_METRICS_ENABLED:true}
     distribution:
       percentiles-histogram:
         "[http.server.requests]": false
       slo:
-        "[http.server.requests]": 50ms,100ms,250ms,500ms,1s,2s,5s
+        "[http.server.requests]": 50ms,100ms,200ms,500ms,1s,2s,5s
 ```
+
+Mốc 250 ms trong đề xuất đổi thành 200 ms để trùng ngưỡng đặt hàng của M2.
 
 Đã chạy thử với cùng lượng request trên một backend (H2):
 

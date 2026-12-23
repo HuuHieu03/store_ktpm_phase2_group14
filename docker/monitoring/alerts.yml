@@ -1,10 +1,20 @@
-# OBS-01 alert rules (plan section 3.5). Alerts are shown on the Prometheus Alerts page and in Grafana; nothing
-# is sent anywhere (no Alertmanager). Worst case from fault to "firing", with scrape and evaluation every 5 s, is
-# written next to each rule; the spec asks for at most 30 s (AC-9).
+# Alert rules of OBS-01, the seven of docs/yeu-cau-va-chi-so.md section 5.4. Shown on the Prometheus Alerts page and
+# in Grafana; nothing is sent anywhere (no Alertmanager). `action` says what to do. For an outage the spec allows 30 s
+# from fault to "firing" (AC-9); the worst case, with scrape and evaluation every 5 s, is written next to those rules.
 groups:
-  - name: obs-01-level-1
+  - name: critical
     rules:
-      # C-1, about 23 s: a backend that is down or frozen (docker pause) stops answering the scrape.
+      # At most 5 minutes after the damage: the check runs that often (DataConsistencyJob).
+      - alert: DataMismatch
+        expr: max by (check) (store_data_mismatch{job="api"}) > 0
+        for: 0s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Data check {{ $labels.check }}: {{ $value }} rows disagree"
+          action: "Tạm dừng bán SKU liên quan, đối chiếu lịch sử kho, sửa bằng API điều chỉnh kho"
+
+      # About 23 s: a backend that is down or frozen (docker pause) stops answering the scrape.
       - alert: BackendDown
         expr: up{job="api"} == 0
         for: 10s
@@ -12,8 +22,9 @@ groups:
           severity: critical
         annotations:
           summary: "Backend {{ $labels.instance }} does not answer the metrics scrape"
+          action: "Xem log rồi khởi động lại backend đó; backend còn lại vẫn phục vụ"
 
-      # C-2, about 22 s: the background database check failed (probe 5 s + 2 s timeout), readiness is DOWN.
+      # About 22 s: the background database check failed (probe 5 s + 2 s timeout), readiness is DOWN.
       - alert: BackendNotReady
         expr: store_readiness{job="api"} == 0
         for: 5s
@@ -21,22 +32,10 @@ groups:
           severity: critical
         annotations:
           summary: "Backend {{ $labels.backend }} is not ready: the database cannot be reached"
+          action: "Kiểm MySQL; mất hẳn thì chạy quy trình chuyển sang replica"
 
-      # C-3: more than 1% of the requests of a backend end in 5xx over the last minute. Counted from
-      # store_api_errors_total, whose 5xx codes exist at 0 from startup: a series born with its first error (like
-      # http_server_requests with status="500") loses that first burst in rate() and fired after 35 s.
-      - alert: High5xxRate
-        expr: |
-          sum by (backend) (rate(store_api_errors_total{job="api",status=~"5.."}[1m]))
-            / sum by (backend) (rate(http_server_requests_seconds_count{job="api"}[1m])) > 0.01
-        for: 0s
-        labels:
-          severity: warning
-        annotations:
-          summary: "{{ $labels.backend }}: {{ $value | humanizePercentage }} of requests end in 5xx"
-
-      # C-4: Redis failed while storing or checking a revoked token. The check fails open, so a token revoked by
-      # logout may be accepted again while this fires.
+      # Redis failed while storing or checking a revoked token. The check fails open, so a token revoked by logout
+      # may be accepted again while this fires.
       - alert: TokenRevocationFallback
         expr: increase(store_redis_fallback_total{job="api",component="token_revocation"}[1m]) > 0
         for: 0s
@@ -44,3 +43,41 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.backend }}: token revocation is running without Redis (logout may not hold)"
+          action: "Bật lại Redis; nghi lộ token thì đổi JWT_SECRET"
+
+  - name: warning
+    rules:
+      # More than 1% of the requests of a backend end in 5xx, with at least 1 request/s: with few visitors a single
+      # error would already be over 1%. Counted from store_api_errors_total, whose 5xx codes exist at 0 from startup:
+      # a series born with its first error loses that first burst in rate() and fired after 35 s.
+      - alert: High5xxRate
+        expr: |
+          sum by (backend) (rate(store_api_errors_total{job="api",status=~"5.."}[1m]))
+            / (sum by (backend) (rate(http_server_requests_seconds_count{job="api",uri!~"/actuator.*"}[1m])) >= 1) > 0.01
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.backend }}: {{ $value | humanizePercentage }} of requests end in 5xx"
+          action: "Xem biểu đồ 11 để biết code, dò log bằng mã tra cứu"
+
+      # M2. 100 ms is one of the histogram buckets, so "over 100 ms" is exact; the value above it is an estimate.
+      - alert: SlowBrowsing
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="api",method="GET",uri=~"/api/(products|flash-sales).*"}[1m]))) > 0.1
+            and on () sum(rate(http_server_requests_seconds_count{job="api",method="GET",uri=~"/api/(products|flash-sales).*"}[1m])) >= 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 of the product pages is {{ $value | humanizeDuration }}, over 100 ms"
+          action: "Xem CPU, kết nối DB và tỉ lệ trúng cache"
+
+      - alert: DbPoolExhausted
+        expr: hikaricp_connections_pending{job="api",pool!="readiness-probe"} > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.backend }}: requests keep waiting for a database connection"
+          action: "Tìm transaction chạy lâu (SHOW PROCESSLIST)"
