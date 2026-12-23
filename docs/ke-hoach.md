@@ -48,8 +48,8 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | 2 | Chờ nhóm. Tạm làm theo cột "Đề xuất" ở mục 5 |
 | 3, 4 | Xong, PR #27 |
 | 5, 6 | Xong, PR #28 |
-| 7 | Xong, PR #29. Đã thử đăng nhập với khóa thật; form đăng ký với khóa thật chưa thử |
-| 8 | Xong cấu hình. Còn chạy với đường hầm thật (CF-01, 02, 04, 05) |
+| 7 | Xong, PR #29. Đăng nhập và đăng ký đã thử với khóa thật |
+| 8 | Chạy được bằng Quick Tunnel: CF-01, 03, 04 đạt, CF-02 đạt một phần. CF-05 không đạt với Quick Tunnel, cần tên miền |
 | 9–12 | Chưa làm |
 
 **Phụ thuộc:** 1 trước tất cả. 3 trước 4 (cùng file). 5 trước 6, 7, 8. 9a, 9b, 9c độc lập, làm song song với giai đoạn 1–3 được.
@@ -203,7 +203,8 @@ flowchart LR
 | WAF, giới hạn tần suất ở biên | Có | Không tự cấu hình được |
 | Turnstile với khóa thật | Được | Địa chỉ đổi mỗi lần nên khó khai báo |
 | Giới hạn | Theo gói Free | 200 request đồng thời, không cam kết uptime |
-| Dùng cho | Bản nộp, demo cho người ngoài | Thử nhanh |
+| Máy chủ ngủ hoặc mất mạng lâu | Địa chỉ giữ nguyên | Mất địa chỉ, phải tạo đường hầm mới (đã gặp 23/12) |
+| Dùng cho | Bản nộp, demo cho người ngoài | Thử nhanh, demo ngắn |
 
 **Cấu hình trên trang Cloudflare (gói Free):** luôn chuyển sang HTTPS; WAF với bộ luật miễn phí; một luật giới hạn tần suất (gói Free chỉ có
 một, đếm theo IP trong 10 giây) cho đường dẫn `/api/`. Mức đề xuất 100 request/10 giây mỗi IP; phải thử với trang web thật, và lưu ý

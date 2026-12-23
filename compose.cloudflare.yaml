@@ -5,6 +5,8 @@
 # Without a domain, a random address for a short demo (no account; at most 200 requests at once, no uptime promise):
 #   docker compose -f compose.yaml -f compose.cloudflare.yaml --profile quick up --build -d --wait
 #   docker compose -f compose.yaml -f compose.cloudflare.yaml logs quick-tunnel | grep trycloudflare.com
+#   Keep the machine awake: after a long sleep Cloudflare drops the address for good, while the container still shows
+#   as running. Then: up -d --force-recreate quick-tunnel, and enter the new address in the widget and .env.
 #
 # Do not run load tests through it. http://127.0.0.1:18081 keeps working as before.
 services:
