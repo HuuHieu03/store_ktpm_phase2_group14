@@ -49,6 +49,9 @@ tags:
 | Gửi lại đơn sau 20 lần treo (`replay`) | Đạt | 320 khóa, 320 đơn; 6 đơn đã lưu dù khách nhận lỗi, gửi lại không tạo đơn mới |
 | Cache còn sau khi khởi động lại cả hai backend | Chưa kết luận | 5 khóa còn 4; có thể do khóa hết hạn |
 
+Bốn bài MySQL (`kill`, `pause`, `lock`, `replay`) là lượt chạy lại, khi chỉ có một hệ thống trên Docker. Lượt đầu chạy cùng lúc với cửa hàng trên 3 GB RAM, Docker bị treo và
+cả bốn không đạt: ở bài `kill`, 122 trên 2.400 lượt đọc chờ quá 5 s, lâu nhất 6,5 s. Máy thiếu RAM thì thời gian báo lỗi có thể vượt hạn.
+
 ## 3. Điểm yếu đã sửa
 
 Container bị tắt thì im lặng chứ không từ chối kết nối, nên Nginx đợi hết 3 s mới sang backend kia, và mỗi tiến trình Nginx phải tự phát hiện riêng.
