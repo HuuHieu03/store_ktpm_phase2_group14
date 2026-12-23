@@ -51,14 +51,15 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | 7 | Xong, PR #29. Đăng nhập và đăng ký đã thử với khóa thật |
 | 8 | Chạy được bằng Quick Tunnel: CF-01, 03, 04 đạt, CF-02 đạt một phần. CF-05 không đạt với Quick Tunnel, cần tên miền |
 | 9a | Xong code, PR #31 |
-| 9b | Xong code. Chi phí CPU đo lại ở bước 11 |
+| 9b | Xong, PR #32. CPU tăng 6,9–7,5 điểm %, ngưỡng 5 |
 | 9c | Tạm không làm (chốt 23/12) |
 | 10 | Đã diễn tập trên Docker; còn UI-07 trên điện thoại. Phục hồi backend và chuyển replica chưa đạt 30 giây |
 | 11 | Xong: M1–M5 bản cuối và ba lượt so 11 mốc. Còn chốt ngưỡng M4 (mục 5, câu 3) |
 | 12 | Có ADR Flash Sale, ADR Cloudflare (gồm thời gian gọi siteverify) và nội dung sửa đặc tả. Còn chép vào file đặc tả, README (PR #35), sheet tiến độ, báo cáo |
 
+Tổng kết, việc còn lại và lưu ý khi demo: [worklog 23/12](../worklogs/2026-12-23_hieunh_docs_phase2-status-summary.md).
+
 **Phụ thuộc:** 1 trước tất cả. 3 trước 4 (cùng file). 5 trước 6, 7, 8. 9a, 9b, 9c độc lập, làm song song với giai đoạn 1–3 được.
-9b nên xong trước 11 vì giám sát đang tốn thêm 12–32 điểm % CPU.
 
 **Nếu thiếu thời gian**, bỏ theo thứ tự: 9a, 8 (9c đã tạm bỏ). Việc bị bỏ thì ghi vào "hạn chế đã biết" của báo cáo.
 Không bỏ bước 1, 5, 10, 11, 12.

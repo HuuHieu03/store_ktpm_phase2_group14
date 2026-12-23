@@ -73,6 +73,9 @@ Hạn chờ 2 giây dài hơn p95 khoảng 12 lần. Các số đăng nhập tro
 Gặp thật trong lúc đo: container không phân giải được tên miền của Cloudflare. Một lần đăng nhập mất 2,4 giây rồi vẫn được xử lý bình thường, đúng thiết kế.
 Đăng ký thì sẽ trả 503. Cùng container đó gọi thẳng IP thì được, và container khác dùng DNS `1.1.1.1` thì phân giải được, nên lỗi nằm ở DNS của Docker trên máy.
 
+Sau khi đặt DNS `1.1.1.1` và `8.8.8.8` cho hai backend, mã giả bị Cloudflare từ chối (403) sau 0,05–0,5 giây ở cả đăng nhập và đăng ký. Chưa thử lại bằng người thật.
+Cách sửa và lưu ý: [worklog tổng kết](2026-12-23_hieunh_docs_phase2-status-summary.md), mục 5.
+
 ### 4.3 Các bài khác
 
 Thiếu mã, mã bịa và `/api/auth/logi%6e` đều bị 403. Đăng ký, đăng nhập, mua hàng qua Internet đều chạy với khóa thật.
