@@ -79,6 +79,38 @@ OBS_HOTSPOT_PHASES = (
     ("obshot_off_2", 100, 60),
     ("obshot_on_2", 100, 60),
 )
+# INFRA-01: how long a request waits for a pool connection (Hikari connectionTimeout, ms) before it is refused.
+# Phase name: dbwait_<timeout ms>_<users>_<round>. 30000 is today's default. Rounds mirror each other so drift
+# within the session does not favour one value; the API restarts before each phase.
+DB_WAIT_PHASES = (
+    ("dbwait_30000_100_1", 100, 60),
+    ("dbwait_3000_100_1", 100, 60),
+    ("dbwait_5000_100_1", 100, 60),
+    ("dbwait_5000_100_2", 100, 60),
+    ("dbwait_3000_100_2", 100, 60),
+    ("dbwait_30000_100_2", 100, 60),
+    ("dbwait_30000_200_1", 200, 60),
+    ("dbwait_3000_200_1", 200, 60),
+    ("dbwait_5000_200_1", 200, 60),
+)
+# Rule fixed before measuring: 3 s, unless at 100 users it refuses more than 5% while 5 s refuses less than 1%.
+DB_WAIT_MAX_REFUSED_3S = 5.0
+DB_WAIT_MAX_REFUSED_5S = 1.0
+# INFRA-01, AC-6 and AC-7: all limits, order deadline included, before (no limits, 30 s pool wait) against after (the shipped values).
+# "mix" is the mixed workload, "hot" one shared SKU. Order before/after/after/before, so drift hits both alike.
+DB_TIMEOUT_PHASES = (
+    ("mix_before_1", 200, 60),
+    ("mix_after_1", 200, 60),
+    ("mix_after_2", 200, 60),
+    ("mix_before_2", 200, 60),
+    ("hot_before_1", 100, 60),
+    ("hot_after_1", 100, 60),
+    ("hot_after_2", 100, 60),
+    ("hot_before_2", 100, 60),
+)
+DB_LIMITS_BEFORE = {"DB_POOL_WAIT_MS": "30000", "DB_CONNECT_TIMEOUT_MS": "0", "DB_SOCKET_TIMEOUT_MS": "0",
+                    "ORDER_PLACEMENT_TIMEOUT": "10s", "SPRING_DATASOURCE_HIKARI_VALIDATIONTIMEOUT": "5000"}
+DB_LIMITS_MAX_CHANGE_PERCENT = 10.0
 # L9: MySQL master–slave. A second mysqld (the replica) runs in the same session on REPLICA_PORT.
 REPLICATION_PHASES = (
     ("repl_mixed_100", 100, 90),     # mixed 60/15/10/10/5 workload: replication lag + checksums
@@ -112,6 +144,9 @@ SCENARIOS = {
     "retry": {"locustfile": "performance/locustfile_retry.py", "phases": RETRY_PHASES},
     "obs": {"locustfile": "performance/locustfile.py", "phases": OBS_PHASES},
     "obs_hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": OBS_HOTSPOT_PHASES},
+    "db_wait": {"locustfile": "performance/locustfile_hotspot.py", "phases": DB_WAIT_PHASES},
+    # `hot_` phases use the hotspot locustfile, see phase_locustfile().
+    "db_timeouts": {"locustfile": "performance/locustfile.py", "phases": DB_TIMEOUT_PHASES},
     # Runs through run_replication(), not run_phases(): several locustfiles plus backup and failover steps.
     "replication": {"locustfile": "performance/locustfile.py", "phases": REPLICATION_PHASES},
     # Runs through run_read_replica(): restarts the API to switch the read replica off and on.
@@ -120,7 +155,7 @@ SCENARIOS = {
 }
 OBS_SCENARIOS = ("obs", "obs_hotspot")
 # Scenarios where every user buys one shared SKU, so stock integrity can be checked per phase.
-SHARED_SKU_SCENARIOS = ("hotspot", "retry", "obs_hotspot")
+SHARED_SKU_SCENARIOS = ("hotspot", "retry", "obs_hotspot", "db_wait")
 INNODB_STATUS = ("Innodb_row_lock_waits", "Innodb_row_lock_time", "Innodb_row_lock_time_max")
 INNODB_METRICS = ("lock_deadlocks", "lock_timeouts")
 
@@ -262,7 +297,7 @@ def start_api(run_dir, database_password):
 
 
 def restart_api(run_dir, api, relaunch, log_name, extra_env):
-    """Stops the running API and starts the same build again with extra environment (OBS-01 off/on phases)."""
+    """Stops the running API and starts the same build again with extra environment (obs and db_wait phases)."""
     stop_process(api["process"])
     api["log"].close()
     api["process"], api["log"] = launch_api(run_dir, relaunch["jar"], {**relaunch["env"], **extra_env}, log_name)
@@ -358,6 +393,131 @@ def locust_successes(run_dir, phase, name=None):
         if row is None:
             return 0
     return int(float(row["Request Count"])) - int(float(row["Failure Count"]))
+
+
+def db_wait_timeout_ms(phase):
+    """Hikari connectionTimeout of a `dbwait_<ms>_<users>_<round>` phase."""
+    return int(phase.split("_")[1])
+
+
+def db_wait_result(run_dir, phase, orders_created, seconds):
+    """What one connectionTimeout cost: refused orders (503 SERVICE_BUSY), any other failure, orders per second."""
+    refused = other = 0
+    with (run_dir / f"{phase}_failures.csv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if "server_error 503 SERVICE_BUSY" in row["Error"]:
+                refused += int(row["Occurrences"])
+            else:
+                other += int(row["Occurrences"])
+    total = locust_successes(run_dir, phase) + refused + other
+    return {"connection_timeout_ms": db_wait_timeout_ms(phase), "requests": total, "refused_503": refused,
+            "refused_percent": round(100.0 * refused / total, 2) if total else None, "other_failures": other,
+            "orders_per_second": round(orders_created / seconds, 1)}
+
+
+def db_wait_report(run_dir, phases):
+    """Writes DB_WAIT_REPORT.md from the phase metadata and returns the chosen timeout in ms (None: not enough data)."""
+    lines = ["# Chờ kết nối DB bao lâu thì báo lỗi (INFRA-01)", "",
+             "Mọi user mua chung 1 SKU, không nghỉ. 30000 ms là mặc định hiện tại.", "",
+             "| Pha | Chờ tối đa (ms) | User | Request | 503 | 503 (%) | Lỗi khác | Đơn/giây | Kho đúng |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+    refused = {}
+    for phase, item in phases.items():
+        result = item.get("db_wait")
+        if result is None:
+            continue
+        lines.append(f"| `{phase}` | {result['connection_timeout_ms']} | {item['users']} | {result['requests']} | "
+                     f"{result['refused_503']} | {result['refused_percent']} | {result['other_failures']} | "
+                     f"{result['orders_per_second']} | {'có' if item['integrity']['ok'] else '**KHÔNG**'} |")
+        if item["users"] == 100 and result["refused_percent"] is not None:
+            refused.setdefault(result["connection_timeout_ms"], []).append(result["refused_percent"])
+    mean = {timeout: sum(values) / len(values) for timeout, values in refused.items()}
+    chosen = None
+    if 3000 in mean and 5000 in mean:
+        prefer_5s = mean[3000] > DB_WAIT_MAX_REFUSED_3S and mean[5000] < DB_WAIT_MAX_REFUSED_5S
+        chosen = 5000 if prefer_5s else 3000
+        lines += ["", f"100 user, trung bình các lượt: 3000 ms từ chối {mean[3000]:.2f}%, "
+                      f"5000 ms từ chối {mean[5000]:.2f}%.",
+                  f"Quy tắc chốt trước khi đo: chọn 3000 ms, trừ khi nó từ chối > {DB_WAIT_MAX_REFUSED_3S:g}% và "
+                  f"5000 ms từ chối < {DB_WAIT_MAX_REFUSED_5S:g}%. Kết quả: **{chosen} ms**."]
+    (run_dir / "DB_WAIT_REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return chosen
+
+
+def phase_locustfile(scenario, phase):
+    if scenario == "db_timeouts" and phase.startswith("hot_"):
+        return REPO / SCENARIOS["hotspot"]["locustfile"]
+    return REPO / SCENARIOS[scenario]["locustfile"]
+
+
+def shares_one_sku(scenario, phase):
+    return scenario in SHARED_SKU_SCENARIOS or (scenario == "db_timeouts" and phase.startswith("hot_"))
+
+
+def last_metric(run_dir, phase, name):
+    """Sum over the application pool of the last value of a counter in `{phase}_metrics.csv`; None when never seen."""
+    values = {}
+    with (run_dir / f"{phase}_metrics.csv").open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row["name"] == name and "HikariPool-1" in row["labels"]:
+                values[row["labels"]] = float(row["value"])
+    return sum(values.values()) if values else None
+
+
+def db_timeouts_result(run_dir, phase, seconds, integrity=None):
+    """Numbers of one phase that AC-6 (mixed load) and AC-7 (one SKU) compare."""
+    with (run_dir / f"{phase}_stats.csv").open(encoding="utf-8-sig", newline="") as stream:
+        total = next(row for row in csv.DictReader(stream) if row["Name"] == "Aggregated")
+    refused = other = 0
+    with (run_dir / f"{phase}_failures.csv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if "server_error 503 SERVICE_BUSY" in row["Error"]:
+                refused += int(row["Occurrences"])
+            else:
+                other += int(row["Occurrences"])
+    return {"requests": int(total["Request Count"]), "p95_ms": float(total["95%"]), "refused_503": refused,
+            "other_failures": other, "pool_timeouts": last_metric(run_dir, phase, "hikaricp_connections_timeout_total"),
+            "orders_per_second": round(integrity["orders_created"] / seconds, 1) if integrity else None,
+            "stock_ok": integrity["ok"] if integrity else None}
+
+
+def db_timeouts_report(run_dir, phases):
+    """Writes DB_TIMEOUTS_REPORT.md and returns {criterion: passed}; None when its phases are missing."""
+    rows = {phase: item["db_timeouts"] for phase, item in phases.items() if "db_timeouts" in item}
+    lines = ["# Trước và sau khi giới hạn thời gian chờ MySQL (INFRA-01)", "",
+             "Trước: chờ kết nối 30 s, không giới hạn mở kết nối và chờ trả lời, hạn ghi đơn 10 s. "
+             "Sau: 3 s, 2 s, 10 s, 5 s.", "",
+             "| Pha | Request | p95 (ms) | 503 | Lỗi khác | Chờ kết nối quá hạn | Đơn/giây | Kho đúng |",
+             "|---|---:|---:|---:|---:|---:|---:|---|"]
+    for phase, row in rows.items():
+        lines.append(f"| `{phase}` | {row['requests']} | {row['p95_ms']:g} | {row['refused_503']} | "
+                     f"{row['other_failures']} | {row['pool_timeouts']} | {row['orders_per_second'] or '-'} | "
+                     f"{ {True: 'có', False: '**KHÔNG**', None: '-'}[row['stock_ok']] } |")
+
+    def pick(kind, when):
+        return [row for phase, row in rows.items() if phase.startswith(f"{kind}_{when}_")]
+
+    def change(kind, field):
+        before, after = ([row[field] for row in pick(kind, when)] for when in ("before", "after"))
+        return round((sum(after) / len(after)) / (sum(before) / len(before)) * 100 - 100, 1)
+
+    passed = {"AC-6": None, "AC-7": None}
+    if len(pick("mix", "before")) == 2 and len(pick("mix", "after")) == 2:
+        p95 = change("mix", "p95_ms")
+        new_errors = sum(row["refused_503"] + row["other_failures"] for row in pick("mix", "after"))
+        timeouts = [row["pool_timeouts"] for row in pick("mix", "after")]
+        passed["AC-6"] = p95 <= DB_LIMITS_MAX_CHANGE_PERCENT and new_errors == 0 and timeouts == [0, 0]
+        lines += ["", f"AC-6 (tải hỗn hợp): p95 trung bình đổi {p95:+}% (cho phép +{DB_LIMITS_MAX_CHANGE_PERCENT:g}%), "
+                      f"{new_errors} lỗi, chờ kết nối quá hạn {timeouts}: **{'ĐẠT' if passed['AC-6'] else 'KHÔNG ĐẠT'}**."]
+    if len(pick("hot", "before")) == 2 and len(pick("hot", "after")) == 2:
+        rate = change("hot", "orders_per_second")
+        clean = all(row["other_failures"] == 0 and row["stock_ok"] for row in pick("hot", "after"))
+        passed["AC-7"] = rate >= -DB_LIMITS_MAX_CHANGE_PERCENT and clean
+        lines += ["", f"AC-7 (100 khách mua một SKU): đơn/giây trung bình đổi {rate:+}% "
+                      f"(cho phép -{DB_LIMITS_MAX_CHANGE_PERCENT:g}%), chỉ có 503 và kho đúng: "
+                      f"{'có' if clean else 'không'}: **{'ĐẠT' if passed['AC-7'] else 'KHÔNG ĐẠT'}**."]
+    (run_dir / "DB_TIMEOUTS_REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return passed
 
 
 def wait_for_orders_to_settle(product_id, stable_polls=3, timeout=120):
@@ -485,7 +645,6 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
     if not public_product_ids:
         raise RuntimeError("No products available for detail GET task")
     only_smoke = os.environ.get("LOAD_SMOKE_ONLY") == "1"
-    locustfile = REPO / SCENARIOS[scenario]["locustfile"]
     fixture_pool = []
     for index, (phase, users, seconds) in enumerate(SCENARIOS[scenario]["phases"]):
         if only_smoke and index > 0:
@@ -499,12 +658,20 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
             print(f"Restarting API for {phase} with APP_METRICS_ENABLED={str(metrics_on).lower()}", flush=True)
             restart_api(run_dir, api, relaunch, f"api_{phase}.log",
                         {"APP_METRICS_ENABLED": str(metrics_on).lower()})
-        scrape = metrics_on or os.environ.get("LOAD_SCRAPE_METRICS") == "1"
+        if scenario == "db_wait":
+            print(f"Restarting API for {phase} with connectionTimeout={db_wait_timeout_ms(phase)} ms", flush=True)
+            restart_api(run_dir, api, relaunch, f"api_{phase}.log",
+                        {"SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT": str(db_wait_timeout_ms(phase))})
+        if scenario == "db_timeouts":
+            before = "_before_" in phase
+            print(f"Restarting API for {phase} with {'the old' if before else 'the shipped'} DB limits", flush=True)
+            restart_api(run_dir, api, relaunch, f"api_{phase}.log", DB_LIMITS_BEFORE if before else {})
+        scrape = metrics_on or scenario in ("db_wait", "db_timeouts") or os.environ.get("LOAD_SCRAPE_METRICS") == "1"
         hot_product_id = None
         initial_stock = HOT_STOCK.get(phase, DEFAULT_HOT_STOCK)
         try:
             fixtures = prepare_fixtures(users, fixture_pool, admin_token, public_product_ids)
-            if scenario in SHARED_SKU_SCENARIOS:
+            if shares_one_sku(scenario, phase):
                 hot_product_id = prepare_hot_product(phase, initial_stock, admin_token)
                 fixtures = [{**fixture, "product_id": hot_product_id} for fixture in fixtures]
         except Exception as exc:
@@ -513,7 +680,7 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
             break
         prefix = run_dir / phase
         spawn_rate = max(5, users // 10)
-        command = [sys.executable, "-m", "locust", "-f", str(locustfile),
+        command = [sys.executable, "-m", "locust", "-f", str(phase_locustfile(scenario, phase)),
                    "--headless", "--host", HOST, "-u", str(users), "-r", str(spawn_rate),
                    "-t", f"{seconds}s", "--csv", str(prefix), "--csv-full-history",
                    "--html", str(run_dir / f"{phase}_report.html")]
@@ -559,9 +726,14 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
             phase_metadata["hot_product_id"] = hot_product_id
             phase_metadata["integrity"] = hot_product_integrity(
                 hot_product_id, initial_stock, locust_successes(run_dir, phase), settle_seconds)
+            if scenario == "db_wait":
+                phase_metadata["db_wait"] = db_wait_result(
+                    run_dir, phase, phase_metadata["integrity"]["orders_created"], seconds)
             if scenario == "retry":
                 phase_metadata["idempotency"] = retry_integrity(
                     phase_metadata["integrity"], locust_successes(run_dir, phase, RETRY_FIRST_NAME), users)
+        if scenario == "db_timeouts":
+            phase_metadata["db_timeouts"] = db_timeouts_result(run_dir, phase, seconds, phase_metadata.get("integrity"))
         phase_metadata["innodb"] = innodb_delta(innodb_before, innodb_counters())
         metadata["phases"][phase] = phase_metadata
         (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
@@ -1380,6 +1552,12 @@ def main():
                 print(f"OBS pair {row['base']} #{row['index']}: p95 +{row['p95_increase_percent']}%, "
                       f"RPS -{row['rps_decrease_percent']}%, API CPU +{row['api_cpu_increase_points']} points, "
                       f"{'pass' if row['pass'] else 'FAIL'}", flush=True)
+        if scenario == "db_wait":
+            print(f"Chosen connectionTimeout: {db_wait_report(run_dir, metadata['phases'])} ms", flush=True)
+            print((run_dir / "DB_WAIT_REPORT.md").read_text(encoding="utf-8"), flush=True)
+        if scenario == "db_timeouts":
+            print(f"Criteria: {db_timeouts_report(run_dir, metadata['phases'])}", flush=True)
+            print((run_dir / "DB_TIMEOUTS_REPORT.md").read_text(encoding="utf-8"), flush=True)
         print(f"Finished. Download {run_dir} (CSV, HTML, logs, REPORT.md).", flush=True)
     finally:
         stop_process(process)

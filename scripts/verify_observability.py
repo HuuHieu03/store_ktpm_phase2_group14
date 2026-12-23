@@ -523,9 +523,8 @@ def step_alerts(args):
         def states():
             return alert_states(prometheus(args.prometheus, "/api/v1/alerts"))
 
-        # C-2: MySQL stopped. While it is down, also record whether the 5xx alert fires: requests then hang for
-        # Hikari's connectionTimeout (30 s) instead of failing, so few 5xx reach the clients (an observation for
-        # the ADR, not a pass condition: it is the missing fail fast of Q12).
+        # C-2: MySQL stopped. While it is down, also record when the 5xx alert fires (an observation, not a pass
+        # condition): it depends on how soon requests fail, see the wait limits of INFRA-01.
         started = time.monotonic()
         fired = {}
         compose("stop", "mysql")
@@ -549,7 +548,7 @@ def step_alerts(args):
             "mysql_stop_to_first_5xx_s": None if first_5xx is None else round(first_5xx - started, 1),
             "high5xx_fired_within_60s_after_s": round(fired["High5xxRate"] - started, 1)
             if "High5xxRate" in fired else None,
-            "note": "requests hang up to Hikari connectionTimeout (30 s) instead of failing fast (Q12)"}}
+            "note": "before INFRA-01 requests hung for up to 30 s and this alert took about 60 s"}}
 
         # C-3: a sustained 5xx rate (read-only MySQL, cart writes fail at once); the time runs from the first 5xx
         # a client sees to the alert firing.

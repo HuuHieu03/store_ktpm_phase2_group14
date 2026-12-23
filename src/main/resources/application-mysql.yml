@@ -8,8 +8,28 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    # INFRA-01: a dead or frozen MySQL must not hold request threads for long. Milliseconds. Keep the order:
+    # connect < pool wait; order deadline (app.order.placement-timeout) < answer;
+    # pool wait + order deadline + answer < 20 s, after which the browser gives up (Nginx: 30 s).
+    # Deadline and answer add up on a frozen MySQL: past the deadline the driver opens one more connection to
+    # cancel the statement, and that one waits for an answer too.
+    hikari:
+      # Longest wait for a free pool connection, then 503/500.
+      connection-timeout: ${DB_POOL_WAIT_MS:3000}
+      # Checking one idle connection; Hikari's default (5 s) is longer than the whole wait above.
+      validation-timeout: 1000
+      # Driver settings are here, not in DB_URL, because every environment passes a DB_URL of its own.
+      data-source-properties:
+        connectTimeout: ${DB_CONNECT_TIMEOUT_MS:2000}
+        # Longest wait for the answer to one statement; 0 = no limit.
+        socketTimeout: ${DB_SOCKET_TIMEOUT_MS:10000}
 
   flyway:
+    # A connection of its own instead of one from the pool: a migration may take longer than socketTimeout, and
+    # being cut half way stops the backend from starting.
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
     enabled: true
     baseline-on-migrate: false
     validate-on-migrate: true

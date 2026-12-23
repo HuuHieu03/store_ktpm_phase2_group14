@@ -95,7 +95,7 @@ app:
     acquire-timeout: ${AUTH_BULKHEAD_ACQUIRE_TIMEOUT:2s}
   order:
     # Every order write (place, checkout, cancel, status change). Past it: rollback + 503 Retry-After.
-    placement-timeout: ${ORDER_PLACEMENT_TIMEOUT:10s}
+    placement-timeout: ${ORDER_PLACEMENT_TIMEOUT:5s}
     # Auto-cancel orders left PENDING too long and give their stock back. Off unless enabled explicitly:
     # turning it on cancels every old PENDING order in the database at the next run.
     expiry:
