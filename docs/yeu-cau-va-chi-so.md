@@ -9,7 +9,7 @@ Nguồn yêu cầu, ghi ở cột "Nguồn":
 
 - **ĐT**: đặc tả Phase 1.
 - **Sheet**: sheet tiến độ, cột "Xong khi (đo được)" và các mã SLO.
-- **Đề xuất**: đặt ra trong Phase 2. **Nhóm chưa chốt.**
+- **Đề xuất**: đặt ra trong Phase 2. **Hiếu chốt 23/12.**
 
 ## 1. Yêu cầu chức năng
 
@@ -300,6 +300,6 @@ MySQL với nhiều dữ liệu; nếu chậm thì chỉ quét đơn trong 24 gi
 
 ### 6.3 Nhóm cần quyết định
 
-1. Chốt ngưỡng ghi "Đề xuất": NFR-07, 09, 10, 13, 16, 22, 23.
+1. ~~Chốt ngưỡng ghi "Đề xuất": NFR-07, 09, 10, 13, 16, 22, 23.~~ Đã chốt 23/12.
 2. Khi Redis chết: ưu tiên sẵn sàng như hiện nay, hay làm B3.
 3. NFR-15: giữ 45 đơn/giây hay hạ theo lần đo cuối.
