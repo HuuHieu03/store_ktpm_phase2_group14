@@ -32,7 +32,7 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | **Giai đoạn 4: việc còn lại** | | | | | |
 | 9a | Cache danh sách Flash Sale | Hiệu năng | Nhỏ | Duy | B1 |
 | 9b | Rút gọn số đo, job đối soát dữ liệu, màn hình và cảnh báo mới | Theo dõi, đúng dữ liệu | Vừa | Sơn | B2 |
-| 9c | Thu hồi token không phụ thuộc Redis | Bảo mật | Vừa | Đăng | B3 |
+| 9c | ~~Thu hồi token không phụ thuộc Redis~~ Tạm không làm, ghi vào hạn chế (mục 5, câu 2) | Bảo mật | Vừa | – | B3 |
 | **Giai đoạn 5: chứng minh** | | | | | |
 | 10 | Ngừng thêm tính năng, chạy kiểm thử và diễn tập sự cố trên Docker | Tất cả | Vừa | Hiếu, Sơn | A4 |
 | 11 | Đo tải bản cuối, so với baseline | Hiệu năng | Vừa | Hiếu | A5 |
@@ -45,17 +45,19 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | Bước | Tình trạng |
 |---|---|
 | 1 | Xong, PR #26 |
-| 2 | Chờ nhóm. Tạm làm theo cột "Đề xuất" ở mục 5 |
+| 2 | Đã chốt bộ chỉ số. Các câu còn lại chờ nhóm, tạm làm theo cột "Đề xuất" ở mục 5 |
 | 3, 4 | Xong, PR #27 |
 | 5, 6 | Xong, PR #28 |
-| 7 | Xong, PR #29. Đã thử đăng nhập với khóa thật; form đăng ký với khóa thật chưa thử |
-| 8 | Xong cấu hình. Còn chạy với đường hầm thật (CF-01, 02, 04, 05) |
-| 9–12 | Chưa làm |
+| 7 | Xong, PR #29. Đăng nhập và đăng ký đã thử với khóa thật |
+| 8 | Chạy được bằng Quick Tunnel: CF-01, 03, 04 đạt, CF-02 đạt một phần. CF-05 không đạt với Quick Tunnel, cần tên miền |
+| 9a, 9b | Chưa làm |
+| 9c | Tạm không làm (chốt 23/12) |
+| 10–12 | Chưa làm |
 
 **Phụ thuộc:** 1 trước tất cả. 3 trước 4 (cùng file). 5 trước 6, 7, 8. 9a, 9b, 9c độc lập, làm song song với giai đoạn 1–3 được.
 9b nên xong trước 11 vì giám sát đang tốn thêm 12–32 điểm % CPU.
 
-**Nếu thiếu thời gian**, bỏ theo thứ tự: 9c, 9a, 8. Việc bị bỏ thì ghi vào "hạn chế đã biết" của báo cáo.
+**Nếu thiếu thời gian**, bỏ theo thứ tự: 9a, 8 (9c đã tạm bỏ). Việc bị bỏ thì ghi vào "hạn chế đã biết" của báo cáo.
 Không bỏ bước 1, 5, 10, 11, 12.
 
 ## 3. Chi tiết từng bước
@@ -203,7 +205,8 @@ flowchart LR
 | WAF, giới hạn tần suất ở biên | Có | Không tự cấu hình được |
 | Turnstile với khóa thật | Được | Địa chỉ đổi mỗi lần nên khó khai báo |
 | Giới hạn | Theo gói Free | 200 request đồng thời, không cam kết uptime |
-| Dùng cho | Bản nộp, demo cho người ngoài | Thử nhanh |
+| Máy chủ ngủ hoặc mất mạng lâu | Địa chỉ giữ nguyên | Mất địa chỉ, phải tạo đường hầm mới (đã gặp 23/12) |
+| Dùng cho | Bản nộp, demo cho người ngoài | Thử nhanh, demo ngắn |
 
 **Cấu hình trên trang Cloudflare (gói Free):** luôn chuyển sang HTTPS; WAF với bộ luật miễn phí; một luật giới hạn tần suất (gói Free chỉ có
 một, đếm theo IP trong 10 giây) cho đường dẫn `/api/`. Mức đề xuất 100 request/10 giây mỗi IP; phải thử với trang web thật, và lưu ý
@@ -229,7 +232,7 @@ Không bật Managed Challenge cho toàn trang: request API không hiện đư�
 |---|---|---|
 | 9a | Cache danh sách Flash Sale 5–10 giây bằng cache sẵn có. Lúc đặt hàng **vẫn đọc thẳng database** | Trình duyệt hỏi lại 15 giây/lần không còn đọc database mỗi lần; giá lúc đặt vẫn đúng |
 | 9b | Rút số đo theo mục 4 của `so-do-va-ke-hoach.md`; màn hình, job đối soát và cảnh báo theo mục 5 của `yeu-cau-va-chi-so.md`; đếm cả lỗi 500 ngoài dự kiến; thêm số đo Turnstile nếu bước 7 xong | Cố tình làm lệch kho thì cảnh báo bật; chi phí CPU đo lại ở bước 11 |
-| 9c | Lưu việc thu hồi token vào database (migration V7) | REDIS-04 và REDIS-05 đạt |
+| 9c | Tạm không làm. Nếu làm lại: lưu việc thu hồi token vào database (migration V7) | REDIS-04 và REDIS-05 đạt |
 
 Migration dùng số V7. Ai cần thêm migration khác thì báo nhau trước để không trùng số.
 
@@ -254,7 +257,9 @@ Migration dùng số V7. Ai cần thêm migration khác thì báo nhau trước 
 - README: cách chạy bản một cổng, bản dev, bản có Cloudflare. Đặc tả: sửa các điểm lệch ở mục 6.2 của `yeu-cau-va-chi-so.md`.
 - ADR ngắn cho Flash Sale và cho Cloudflare (vì sao chọn, đánh đổi, xử lý khi mất kết nối).
 - Báo cáo: tách rõ pattern nào phục vụ dễ mở rộng, bảo mật, hiệu năng, sẵn sàng. Hạn chế đã biết: một Nginx, chuyển database làm tay,
-  gắn với MySQL, bản trên localhost không có HTTPS.
+  gắn với MySQL, bản trên localhost không có HTTPS, và **đăng xuất hoặc đổi mật khẩu có thể không có hiệu lực khi Redis chết**: ai đã lấy được
+  token thì còn dùng được tối đa 15 phút. Lý do chấp nhận: sẵn sàng xếp trên bảo mật, web đã xóa token khỏi trình duyệt khi đăng xuất, và
+  cảnh báo bật khi Redis chết.
 
 ## 4. Hiếu cần tự làm
 
@@ -271,8 +276,8 @@ Các việc này cần tài khoản hoặc khóa bí mật của bạn. Khóa ch
 
 | # | Câu hỏi | Đề xuất | Cần trước |
 |---|---|---|---|
-| 1 | Ngưỡng M1–M7 và NFR ghi "Đề xuất" | Giữ như `yeu-cau-va-chi-so.md` | Bước 11 |
-| 2 | Redis chết: chấp nhận token cũ sống tối đa 15 phút, hay làm 9c | Làm 9c nếu kịp | Bước 9c |
+| 1 | Ngưỡng M1–M7 và NFR ghi "Đề xuất" | **Đã chốt 23/12 (Hiếu):** dùng đúng bộ chỉ số trong `yeu-cau-va-chi-so.md`, không thêm bộ khác. Riêng ngưỡng M4 xem câu 3 | Xong |
+| 2 | Redis chết: chấp nhận token cũ sống tối đa 15 phút, hay làm 9c | **Đã chốt 23/12 (Hiếu):** tạm chấp nhận, ghi vào hạn chế đã biết | Xong |
 | 3 | Thông lượng một SKU: giữ 45 đơn/giây hay hạ | Đo xong mới quyết | Bước 11 |
 | 4 | Cloudflare không trả lời thì đăng nhập có cho qua không | Đăng nhập cho qua, đăng ký thì không | Bước 7 |
 | 5 | Có tên miền không | Có thì dùng; không thì demo bằng Quick Tunnel và ghi vào hạn chế | Bước 8 |
