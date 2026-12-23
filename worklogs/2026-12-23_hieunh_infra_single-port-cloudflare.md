@@ -77,20 +77,22 @@ Lỗi có từ trước, cả ở `main`. Đã sửa bằng cách so đường d
 | `verify_edge.py` trên CI | 7/7 mục đạt |
 | Trang web với đúng bộ header mới, mở ở máy | Hiển thị đúng, không lỗi CSP |
 | `mvnw verify` ở máy | 300 test, 0 lỗi |
-| Web / script Python | 19 / 75 qua |
+| Web / script Python | 20 / 75 qua |
 | Backend bật khóa thử của Cloudflare, không có mã | 403 sau 4–28 ms, không băm mật khẩu |
 | Như trên, có mã | 401 vì sai mật khẩu, tức đã qua bước xác minh; tổng 0,88 giây, gồm lần gọi Cloudflare đầu tiên |
 | `/api/auth/logi%6e` sau khi sửa | Bị 429 sau 20 lần |
 | Chỉ đặt một trong hai khóa | Backend không khởi động |
 | Trình duyệt: sai mật khẩu, widget cấp mã mới, đăng nhập lại | Thành công, không lỗi CSP |
+| Compose ở máy với khóa Turnstile thật | Thiếu mã, mã bịa và `logi%6e` đều 403; Cloudflare chấp nhận secret key; widget hiện đúng |
 
-**Chưa kiểm:** khóa Turnstile thật; đường hầm Cloudflare thật (CF-01, CF-02, CF-04, CF-05); `verify_db_timeouts.py`, replica và giám sát sau khi đổi
+**Chưa kiểm:** một người thật đi qua hết bước xác minh với khóa thật; đường hầm Cloudflare thật (CF-01, CF-02, CF-04, CF-05); `verify_db_timeouts.py`, replica và giám sát sau khi đổi
 Compose; ảnh hưởng tới hiệu năng.
 
 ## 6. Khó khăn
 
 - [x] Khóa thử của Cloudflare không trả `action` và trả `hostname` là `example.com`: khi gặp khóa thử thì bỏ qua hai phép so này và ghi cảnh báo.
-- [ ] Docker trên máy đang tắt nên các phần cần container chỉ kiểm qua CI. Mức độ: trung bình.
+- [ ] Tích ô xác minh trong trình duyệt của app Claude thì Cloudflare báo "Xác minh thất bại". Nhiều khả năng trình duyệt đó bị coi là bot; chờ thử bằng Chrome để xác nhận.
+- [x] Form báo "kiểm tra mạng" cho mọi lỗi và không xóa thông báo khi widget tự thử lại thành công. Nay báo theo nhóm lỗi, kèm mã.
 
 ## 7. Kế hoạch tiếp theo
 

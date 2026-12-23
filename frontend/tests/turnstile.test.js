@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { humanCheckKey, loadTurnstile } from '../src/turnstile.js'
+import { humanCheckKey, humanCheckMessage, loadTurnstile } from '../src/turnstile.js'
 import { createApi } from '../src/api.js'
 
 test('a page without config.json has no human check, and asks again next time', async () => {
@@ -19,6 +19,15 @@ test('a script that failed to load is loaded again on retry', async () => {
   window.turnstile = { render() {} }
   tags[1].onload()
   assert.equal(await second, window.turnstile)
+})
+
+test('each failure says whose problem it is and keeps the code', () => {
+  assert.match(humanCheckMessage('600010'), /Chrome hay Edge.*600010/)
+  assert.match(humanCheckMessage(300030), /Chrome hay Edge/)
+  assert.match(humanCheckMessage('110200'), /quản trị viên.*110200/)
+  assert.match(humanCheckMessage('110600'), /giờ trên máy/)
+  assert.match(humanCheckMessage('200500'), /kiểm tra mạng.*200500/)
+  assert.equal(humanCheckMessage(), 'Chưa tải được phần xác minh. Hãy kiểm tra mạng hoặc trình chặn quảng cáo.')
 })
 
 test('the proof goes out as a header only when there is one', async () => {
