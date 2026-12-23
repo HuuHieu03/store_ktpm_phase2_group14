@@ -17,6 +17,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ApiErrorRecorder {
     public static final String LOGGER = "vn.edu.sales.api.errors";
+    /** Code of a 500 nobody handled, see {@link UnexpectedErrorFilter}. */
+    static final String UNEXPECTED = "INTERNAL_ERROR";
+    private static final String ATTRIBUTE = ApiErrorRecorder.class.getName() + ".recorded";
     private static final Logger log = LoggerFactory.getLogger(LOGGER);
 
     private final MeterRegistry registry;
@@ -26,6 +29,7 @@ public class ApiErrorRecorder {
         // The 5xx codes exist at 0 from startup. A counter that only appears with its first error loses that first
         // burst in Prometheus' rate(), which delayed the 5xx alert (C-3) past 30 s in the OBS-01 fault run.
         counter("DATABASE_ERROR", 500);
+        counter(UNEXPECTED, 500);
         counter("SERVICE_BUSY", 503);
     }
 
@@ -37,8 +41,13 @@ public class ApiErrorRecorder {
                 .register(registry);
     }
 
+    static boolean recorded(HttpServletRequest request) {
+        return request.getAttribute(ATTRIBUTE) != null;
+    }
+
     /** @return {@code error}, to chain into the response */
     public ApiError record(HttpServletRequest request, ApiError error) {
+        request.setAttribute(ATTRIBUTE, true);
         counter(String.valueOf(error.code()), error.status()).increment();
         String format = "status={} code={} method={} path={}";
         if (error.status() >= 500) {

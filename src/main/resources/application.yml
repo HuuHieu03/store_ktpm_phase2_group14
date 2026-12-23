@@ -40,10 +40,6 @@ logging:
 
 server:
   port: ${SERVER_PORT:18080}
-  tomcat:
-    # Exposes busy/max request threads as metrics (OBS-01, O-4).
-    mbeanregistry:
-      enabled: true
 
 # Monitoring (spec OBS-01). Only health and prometheus are exposed. The mysql profile moves them to their own
 # port (MANAGEMENT_PORT, 8081) that Nginx never routes; with H2 they share the app port, like the other dev tools.
@@ -66,17 +62,23 @@ management:
       enabled: false
   metrics:
     enable:
-      # false turns every meter off: the "off" runs of the monitoring cost measurement (AC-14).
-      all: ${APP_METRICS_ENABLED:true}
+      # Only what the dashboard, the alerts and the load tests read; the rest costs CPU on every scrape.
+      # APP_METRICS_ENABLED=false turns these off too: the "off" runs of the monitoring cost measurement (AC-14).
+      all: false
+      http.server.requests: ${APP_METRICS_ENABLED:true}
+      hikaricp.connections: ${APP_METRICS_ENABLED:true}
+      process.cpu.usage: ${APP_METRICS_ENABLED:true}
+      jvm.memory: ${APP_METRICS_ENABLED:true}
+      jvm.gc.pause: ${APP_METRICS_ENABLED:true}
+      cache.gets: ${APP_METRICS_ENABLED:true}
+      tasks.scheduled.execution: ${APP_METRICS_ENABLED:true}
+      store: ${APP_METRICS_ENABLED:true}
     tags:
       backend: ${app.instance-id}
     distribution:
-      percentiles-histogram:
-        "[http.server.requests]": true
-      minimum-expected-value:
-        "[http.server.requests]": 5ms
-      maximum-expected-value:
-        "[http.server.requests]": 10s
+      # Seven buckets instead of about fifty. 100, 200 and 500 ms are the limits of M2 (browse, order, login).
+      slo:
+        "[http.server.requests]": 50ms,100ms,200ms,500ms,1s,2s,5s
   observations:
     enable:
       # One timer per Spring Security filter is noise and costs CPU on every request.
@@ -119,6 +121,10 @@ app:
     # Header in which the proxy puts the client's address. Set it only when every request comes through a proxy that
     # overwrites it (docker/nginx.conf: X-Real-IP); empty = the address of the connection.
     client-ip-header: ${AUTH_CLIENT_IP_HEADER:}
+  data-check:
+    # Compares stock, totals and Flash Sale units with their records (store_data_mismatch).
+    interval: ${DATA_CHECK_INTERVAL:PT5M}
+    timeout: ${DATA_CHECK_TIMEOUT:10s}
   flash-sale:
     # The public list may be this old. Cart and checkout always read the database.
     list-ttl: ${FLASH_SALE_LIST_TTL:5s}

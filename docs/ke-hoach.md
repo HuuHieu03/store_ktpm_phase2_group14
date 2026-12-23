@@ -50,7 +50,8 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | 5, 6 | Xong, PR #28 |
 | 7 | Xong, PR #29. Đăng nhập và đăng ký đã thử với khóa thật |
 | 8 | Chạy được bằng Quick Tunnel: CF-01, 03, 04 đạt, CF-02 đạt một phần. CF-05 không đạt với Quick Tunnel, cần tên miền |
-| 9a, 9b | Chưa làm |
+| 9a | Xong code, PR #31 |
+| 9b | Xong code. Chi phí CPU đo lại ở bước 11 |
 | 9c | Tạm không làm (chốt 23/12) |
 | 10–12 | Chưa làm |
 

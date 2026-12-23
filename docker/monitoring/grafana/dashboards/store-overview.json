@@ -6,7 +6,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "refresh": "5s",
   "time": {
@@ -41,96 +41,19 @@
   },
   "panels": [
     {
-      "type": "row",
-      "title": "Sức khoẻ và cảnh báo",
       "id": 1,
-      "collapsed": false,
+      "type": "table",
+      "title": "1. Cảnh báo đang bật",
+      "description": "Trống là tốt. Cột action nói việc cần làm.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "gridPos": {
-        "h": 1,
-        "w": 24,
+        "h": 6,
+        "w": 12,
         "x": 0,
         "y": 0
-      },
-      "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "Sẵn sàng (readiness) và DB với tới được theo BE",
-      "id": 2,
-      "description": "1 = sẵn sàng / với tới được / trả lời scrape",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 1
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "store_readiness{job=\"api\",backend=~\"$backend\"}",
-          "legendFormat": "readiness {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "B",
-          "expr": "store_db_reachable{job=\"api\",backend=~\"$backend\"}",
-          "legendFormat": "db {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "C",
-          "expr": "up{job=\"api\"}",
-          "legendFormat": "scrape {{instance}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "table",
-      "title": "Cảnh báo đang bật (C-1..C-4)",
-      "id": 3,
-      "description": "Luật trong docker/monitoring/alerts.yml",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 1
       },
       "fieldConfig": {
         "defaults": {
@@ -148,247 +71,312 @@
             "uid": "prometheus"
           },
           "instant": true,
+          "range": false,
           "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "alertstate": true,
+              "job": true
+            }
+          }
         }
       ]
     },
     {
-      "type": "row",
-      "title": "API (O-1, O-2)",
-      "id": 4,
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 9
-      },
-      "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "O-1 Request/giây theo API",
-      "id": 5,
-      "description": "",
+      "id": 2,
+      "type": "stat",
+      "title": "2. Sai lệch dữ liệu",
+      "description": "Số dòng lệch khi đối soát mỗi 5 phút. Khác 0: tạm dừng bán SKU liên quan, đối chiếu lịch sử kho. Không có số: job đối soát không chạy được.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 6,
         "w": 12,
-        "x": 0,
-        "y": 10
+        "x": 12,
+        "y": 0
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "chưa đối soát được"
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (backend, method, uri) (rate(http_server_requests_seconds_count{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\"}[1m]))",
-          "legendFormat": "{{backend}} {{method}} {{uri}}",
+          "expr": "max by (check) (store_data_mismatch{job=\"api\",backend=~\"$backend\"})",
+          "legendFormat": "{{check}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
-          }
+          },
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto"
       }
     },
     {
-      "type": "timeseries",
-      "title": "O-1 Tỉ lệ lỗi theo BE",
-      "id": 6,
-      "description": "",
+      "id": 3,
+      "type": "stat",
+      "title": "4. Sẵn sàng và uptime",
+      "description": "Uptime: % thời gian có ít nhất một backend sẵn sàng, trong khoảng đang xem.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 5,
         "w": 12,
-        "x": 12,
-        "y": 10
+        "x": 0,
+        "y": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Uptime %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 100
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^api-.*"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "CHƯA SẴN SÀNG"
+                      },
+                      "1": {
+                        "text": "Sẵn sàng"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (backend) (rate(http_server_requests_seconds_count{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\",status=~\"5..\"}[1m])) / sum by (backend) (rate(http_server_requests_seconds_count{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\"}[1m]))",
-          "legendFormat": "5xx {{backend}}",
+          "expr": "store_readiness{job=\"api\",backend=~\"$backend\"}",
+          "legendFormat": "{{backend}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
-          }
+          },
+          "instant": true,
+          "range": false
         },
         {
           "refId": "B",
-          "expr": "sum by (backend) (rate(http_server_requests_seconds_count{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\",status=~\"4..\"}[1m])) / sum by (backend) (rate(http_server_requests_seconds_count{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\"}[1m]))",
-          "legendFormat": "4xx {{backend}}",
+          "expr": "100 * avg_over_time((max(store_readiness{job=\"api\"}) or vector(0))[$__range:15s])",
+          "legendFormat": "Uptime %",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
-          }
+          },
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto"
       }
     },
     {
-      "type": "timeseries",
-      "title": "O-1 p95 theo API",
-      "id": 7,
-      "description": "Gộp cả 2 BE (histogram cộng được). SLO đọc sản phẩm: p95 < 100 ms",
+      "id": 4,
+      "type": "stat",
+      "title": "5. Availability (M1)",
+      "description": "% request không lỗi 5xx trong khoảng đang xem. Ngưỡng 99%. Đo từ backend nên không thấy lúc Nginx chết.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 18
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\"}[1m])))",
-          "legendFormat": "{{method}} {{uri}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-1 p99 theo API",
-      "id": 8,
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
+        "h": 5,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 6
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 99
+              }
+            ]
+          },
+          "decimals": 2
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.99, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\"}[1m])))",
-          "legendFormat": "{{method}} {{uri}}",
+          "expr": "100 * (1 - (sum(increase(http_server_requests_seconds_count{job=\"api\",status=~\"5..\",uri!~\"/actuator.*\"}[$__range])) or vector(0)) / sum(increase(http_server_requests_seconds_count{job=\"api\",uri!~\"/actuator.*\"}[$__range])))",
+          "legendFormat": "Availability",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
-          }
+          },
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
+        "reduceOptions": {
           "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi"
-        }
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "auto"
       }
     },
     {
+      "id": 5,
       "type": "timeseries",
-      "title": "O-2 Response lỗi theo code (mỗi phút)",
-      "id": 9,
-      "description": "",
+      "title": "3. Đơn hàng mỗi phút",
+      "description": "Đơn mới (created) và đơn gửi lại (replayed). Đơn mới về 0 khi vẫn có khách là dấu hiệu xấu.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 24,
+        "h": 7,
+        "w": 12,
         "x": 0,
-        "y": 26
+        "y": 11
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "custom": {
-            "stacking": {
-              "mode": "normal"
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "thresholdsStyle": {
+              "mode": "off"
             }
-          }
+          },
+          "min": 0
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (code, status) (increase(store_api_errors_total{job=\"api\",backend=~\"$backend\"}[1m]))",
-          "legendFormat": "{{status}} {{code}}",
+          "expr": "sum by (result) (rate(store_orders_placed_total{job=\"api\",backend=~\"$backend\"}[1m])) * 60",
+          "legendFormat": "{{result}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -397,530 +385,41 @@
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
-      "type": "row",
-      "title": "Tài nguyên BE (O-3, O-4, O-5)",
-      "id": 10,
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 34
-      },
-      "panels": []
-    },
-    {
+      "id": 6,
       "type": "timeseries",
-      "title": "O-3 Pool kết nối DB",
-      "id": 11,
-      "description": "",
+      "title": "6. Redis lỗi, chạy dự phòng (mỗi phút)",
+      "description": "Trên 0: Redis hỏng. token_revocation tăng: đăng xuất có thể không có hiệu lực.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 35
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "hikaricp_connections_active{job=\"api\",backend=~\"$backend\",pool=\"HikariPool-1\"}",
-          "legendFormat": "đang dùng {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "B",
-          "expr": "hikaricp_connections_pending{job=\"api\",backend=~\"$backend\",pool=\"HikariPool-1\"}",
-          "legendFormat": "đang chờ {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "C",
-          "expr": "hikaricp_connections_max{job=\"api\",backend=~\"$backend\",pool=\"HikariPool-1\"}",
-          "legendFormat": "tối đa {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-3 Chờ lấy kết nối",
-      "id": 12,
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 12,
-        "y": 35
+        "y": 11
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "rate(hikaricp_connections_acquire_seconds_sum{job=\"api\",backend=~\"$backend\"}[1m]) / rate(hikaricp_connections_acquire_seconds_count{job=\"api\",backend=~\"$backend\"}[1m])",
-          "legendFormat": "trung bình {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "B",
-          "expr": "hikaricp_connections_acquire_seconds_max{job=\"api\",backend=~\"$backend\"}",
-          "legendFormat": "lớn nhất {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "C",
-          "expr": "increase(hikaricp_connections_timeout_total{job=\"api\",backend=~\"$backend\"}[1m])",
-          "legendFormat": "quá hạn/phút {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-4 CPU tiến trình",
-      "id": 13,
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 0,
-        "y": 43
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "process_cpu_usage{job=\"api\",backend=~\"$backend\"}",
-          "legendFormat": "{{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-4 Heap đang dùng",
-      "id": 14,
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 6,
-        "y": 43
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (backend) (jvm_memory_used_bytes{job=\"api\",backend=~\"$backend\",area=\"heap\"})",
-          "legendFormat": "{{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-4 Thời gian dừng do GC",
-      "id": 15,
-      "description": "Phần thời gian JVM dừng vì GC",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 12,
-        "y": 43
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (backend) (rate(jvm_gc_pause_seconds_sum{job=\"api\",backend=~\"$backend\"}[1m]))",
-          "legendFormat": "{{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-4 Thread Tomcat đang bận",
-      "id": 16,
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 43
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "tomcat_threads_busy_threads{job=\"api\",backend=~\"$backend\"}",
-          "legendFormat": "bận {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "B",
-          "expr": "tomcat_threads_config_max_threads{job=\"api\",backend=~\"$backend\"}",
-          "legendFormat": "tối đa {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-5 Bulkhead BCrypt",
-      "id": 17,
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 51
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "store_auth_bulkhead_available{job=\"api\",backend=~\"$backend\"}",
-          "legendFormat": "chỗ trống {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "refId": "B",
-          "expr": "increase(store_auth_bulkhead_calls_total{job=\"api\",backend=~\"$backend\",result=\"rejected\"}[1m])",
-          "legendFormat": "từ chối/phút {{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-5 Thời gian chờ bulkhead (trung bình)",
-      "id": 18,
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 51
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "rate(store_auth_bulkhead_wait_seconds_total{job=\"api\",backend=~\"$backend\"}[1m]) / rate(store_auth_bulkhead_calls_total{job=\"api\",backend=~\"$backend\",result=\"acquired\"}[1m])",
-          "legendFormat": "{{backend}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "row",
-      "title": "Cache, Redis, đặt hàng, job (O-6..O-9)",
-      "id": 19,
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 59
-      },
-      "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "O-6 Tỉ lệ trúng cache sản phẩm",
-      "id": 20,
-      "description": "Lớp cache đang dùng: memory khi không bật Redis, redis khi bật",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 60
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (cache, layer) (rate(cache_gets_total{job=\"api\",backend=~\"$backend\",result=\"hit\"}[1m])) / sum by (cache, layer) (rate(cache_gets_total{job=\"api\",backend=~\"$backend\",result=~\"hit|miss\"}[1m]))",
-          "legendFormat": "{{cache}} ({{layer}})",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "O-7 Redis lỗi, chạy dự phòng (mỗi phút)",
-      "id": 21,
-      "description": "token_revocation > 0: token đã thu hồi có thể được chấp nhận lại (cảnh báo C-4)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 60
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
         },
         "overrides": []
       },
@@ -937,23 +436,20 @@
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
+      "id": 7,
       "type": "timeseries",
-      "title": "O-8 Đặt hàng",
-      "id": 22,
-      "description": "",
+      "title": "7. p95 theo nhóm (M2)",
+      "description": "Ngưỡng: xem 100 ms, đặt hàng 200 ms, đăng nhập 500 ms. Tính từ 7 mốc nên giữa hai mốc là ước lượng.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -962,19 +458,45 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 68
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (result) (rate(store_orders_placed_total{job=\"api\",backend=~\"$backend\"}[1m]))",
-          "legendFormat": "{{result}}/giây",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"api\",backend=~\"$backend\",method=\"GET\",uri=~\"/api/(products|flash-sales|orders).*\"}[1m])))",
+          "legendFormat": "Xem (≤ 100 ms)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"api\",backend=~\"$backend\",method=\"POST\",uri=~\"/api/orders|/api/cart/checkout\"}[1m])))",
+          "legendFormat": "Đặt hàng (≤ 200 ms)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"api\",backend=~\"$backend\",method=\"POST\",uri=\"/api/auth/login\"}[1m])))",
+          "legendFormat": "Đăng nhập (≤ 500 ms)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -983,23 +505,20 @@
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
+      "id": 8,
       "type": "timeseries",
-      "title": "O-8 Timeout transaction → 503 (mỗi phút)",
-      "id": 23,
-      "description": "",
+      "title": "8. Request/giây theo backend",
+      "description": "Lệch hẳn giữa hai backend: chia tải có vấn đề.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1008,19 +527,27 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 68
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (reason) (increase(store_tx_timeouts_total{job=\"api\",backend=~\"$backend\"}[1m]))",
-          "legendFormat": "{{reason}}",
+          "expr": "sum by (backend) (rate(http_server_requests_seconds_count{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\"}[1m]))",
+          "legendFormat": "{{backend}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1029,44 +556,58 @@
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
+      "id": 9,
       "type": "timeseries",
-      "title": "O-9 Job định kỳ (lần chạy trong 5 phút)",
-      "id": 24,
-      "description": "",
+      "title": "9. Kết nối DB: đang chờ, quá hạn",
+      "description": "Trên 0 kéo dài: hết kết nối, tìm transaction chạy lâu.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 0,
-        "y": 76
+        "y": 26
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (backend, code_function, outcome) (increase(tasks_scheduled_execution_seconds_count{job=\"api\",backend=~\"$backend\"}[5m]))",
-          "legendFormat": "{{backend}} {{code_function}} {{outcome}}",
+          "expr": "hikaricp_connections_pending{job=\"api\",backend=~\"$backend\",pool!=\"readiness-probe\"}",
+          "legendFormat": "{{backend}} đang chờ",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "increase(hikaricp_connections_timeout_total{job=\"api\",backend=~\"$backend\",pool!=\"readiness-probe\"}[1m])",
+          "legendFormat": "{{backend}} quá hạn",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1075,44 +616,132 @@
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
+      "id": 10,
       "type": "timeseries",
-      "title": "O-9 Thời gian chạy job",
-      "id": 25,
-      "description": "",
+      "title": "10. CPU và heap",
+      "description": "Trên 80% kéo dài là gần hết sức.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.8
+              }
+            ]
+          },
+          "max": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_cpu_usage{job=\"api\",backend=~\"$backend\"}",
+          "legendFormat": "{{backend}} CPU",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (backend) (jvm_memory_used_bytes{job=\"api\",backend=~\"$backend\",area=\"heap\"}) / sum by (backend) (jvm_memory_max_bytes{job=\"api\",backend=~\"$backend\",area=\"heap\"} > 0)",
+          "legendFormat": "{{backend}} heap",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "11. Lỗi theo code (mỗi phút)",
+      "description": "INVALID_CREDENTIALS, TOO_MANY_REQUESTS, HUMAN_CHECK_FAILED tăng vọt: có người dò mật khẩu hoặc bot. 5xx: hệ thống hỏng; INTERNAL_ERROR là bug.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 76
+        "w": 24,
+        "x": 0,
+        "y": 33
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
         },
         "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (backend, code_function) (tasks_scheduled_execution_seconds_max{job=\"api\",backend=~\"$backend\"})",
-          "legendFormat": "{{backend}} {{code_function}}",
+          "expr": "sum by (code, status) (increase(store_api_errors_total{job=\"api\",backend=~\"$backend\"}[1m])) > 0",
+          "legendFormat": "{{status}} {{code}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum(increase(store_human_check_total{job=\"api\",backend=~\"$backend\",result=\"unavailable\"}[1m])) > 0",
+          "legendFormat": "Cloudflare không trả lời",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1121,17 +750,334 @@
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
+    },
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Điều tra",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 41
+      },
+      "panels": [
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "Tỉ lệ trúng cache",
+          "description": "product.*: sản phẩm; flash.sales: danh sách Flash Sale.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 42
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (cache, layer) (rate(cache_gets_total{job=\"api\",backend=~\"$backend\",result=\"hit\"}[1m])) / sum by (cache, layer) (rate(cache_gets_total{job=\"api\",backend=~\"$backend\",result=~\"hit|miss\"}[1m]))",
+              "legendFormat": "{{cache}} {{layer}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              }
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 13,
+          "type": "timeseries",
+          "title": "p99 theo API",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 42
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.99, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=\"api\",backend=~\"$backend\",uri!~\"/actuator.*\"}[1m])))",
+              "legendFormat": "{{method}} {{uri}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              }
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 14,
+          "type": "timeseries",
+          "title": "Thời gian dừng do GC",
+          "description": "% thời gian backend dừng để dọn bộ nhớ.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 49
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (backend) (rate(jvm_gc_pause_seconds_sum{job=\"api\",backend=~\"$backend\"}[1m]))",
+              "legendFormat": "{{backend}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              }
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 15,
+          "type": "timeseries",
+          "title": "Đăng nhập bị từ chối vì quá tải (mỗi phút)",
+          "description": "Bulkhead BCrypt đầy: khách nhận 503.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 49
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (backend) (increase(store_auth_bulkhead_calls_total{job=\"api\",backend=~\"$backend\",result=\"rejected\"}[1m]))",
+              "legendFormat": "{{backend}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              }
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 16,
+          "type": "timeseries",
+          "title": "Transaction quá hạn (mỗi phút)",
+          "description": "no_connection: không lấy được kết nối. deadline: chờ khóa hoặc câu lệnh quá lâu.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 56
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (reason) (increase(store_tx_timeouts_total{job=\"api\",backend=~\"$backend\"}[1m]))",
+              "legendFormat": "{{reason}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              }
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 17,
+          "type": "timeseries",
+          "title": "Job định kỳ (lần chạy trong 10 phút)",
+          "description": "compare: đối soát; cancelStaleOrders: hủy đơn quá hạn; deleteExpiredKeys: dọn khóa. outcome ERROR là job hỏng.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 56
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "min": 0
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (backend, code_function, outcome) (increase(tasks_scheduled_execution_seconds_count{job=\"api\",backend=~\"$backend\"}[10m]))",
+              "legendFormat": "{{backend}} {{code_function}} {{outcome}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              }
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        }
+      ]
     }
   ]
 }

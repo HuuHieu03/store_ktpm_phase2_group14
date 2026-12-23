@@ -235,10 +235,11 @@ docker compose -f compose.yaml -f compose.monitoring.yaml up --build -d --wait
 ```
 
 - Grafana [127.0.0.1:3000](http://127.0.0.1:3000) (`admin` / `GRAFANA_ADMIN_PASSWORD`): dashboard
-  "Store: giám sát hệ thống" có sẵn, các panel O-1..O-9 (độ trễ và lỗi từng API, pool DB, CPU/heap,
-  bulkhead, cache, Redis dự phòng, đặt hàng, job), lọc theo BE.
-- Prometheus [127.0.0.1:9090/alerts](http://127.0.0.1:9090/alerts): 4 cảnh báo C-1..C-4 (BE mất liên lạc,
-  BE chưa sẵn sàng, 5xx > 1%, thu hồi token chạy không có Redis).
+  "Store: giám sát hệ thống" có sẵn: 11 biểu đồ xếp theo thuộc tính chất lượng, và 6 biểu đồ trong phần "Điều tra"
+  (mặc định thu gọn). Ý nghĩa và dấu hiệu xấu của từng biểu đồ: mục 5 của [yeu-cau-va-chi-so.md](docs/yeu-cau-va-chi-so.md).
+- Prometheus [127.0.0.1:9090/alerts](http://127.0.0.1:9090/alerts): 7 cảnh báo, mỗi cảnh báo ghi sẵn việc
+  cần làm.
+- Đối soát dữ liệu chạy mỗi 5 phút (`DATA_CHECK_INTERVAL`), chỉ đọc. Khác 0 là kho, tổng tiền hoặc suất Flash Sale bị lệch.
 - Mỗi BE có `/actuator/health/liveness`, `/actuator/health/readiness` và `/actuator/prometheus` trên cổng
   quản trị `8081` bên trong mạng Docker; Nginx không chuyển `/actuator` ra ngoài (trả 404).
 - Mọi response có header `X-Request-Id`; body lỗi có `requestId` cùng giá trị. Tra một request lỗi:

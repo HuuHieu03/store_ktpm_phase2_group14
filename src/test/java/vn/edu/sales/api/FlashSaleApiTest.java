@@ -1,6 +1,7 @@
 package vn.edu.sales.api;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,12 +15,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.edu.sales.application.port.out.*;
 import vn.edu.sales.domain.model.*;
+import vn.edu.sales.infrastructure.observability.DataConsistencyJob;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -28,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:flash;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.seed.enabled=false",
-        "app.order.max-flash-sale-units-per-customer=10"
+        "app.order.max-flash-sale-units-per-customer=10", "app.data-check.initial-delay=PT1H"
 })
 @AutoConfigureMockMvc
 @TestExecutionListeners(DependencyInjectionTestExecutionListener.class)
@@ -43,6 +46,8 @@ class FlashSaleApiTest {
     @Autowired UserRepository users;
     @Autowired ProductRepository products;
     @Autowired TokenProvider tokens;
+    @Autowired DataConsistencyJob dataCheck;
+    @Autowired MeterRegistry registry;
     private Long product;
     private String alice, bob, admin;
     private final Instant now = Instant.now();
@@ -171,6 +176,35 @@ class FlashSaleApiTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.totalAmount").value(850000));
         assertThat(products.findById(product).orElseThrow().stockQuantity()).isZero();
         mvc.perform(get(ADMIN).header("Authorization", admin)).andExpect(jsonPath("$.items[0].sold").value(10));
+    }
+
+    private List<Integer> mismatches() {
+        dataCheck.compare();
+        return Stream.of("stock", "total", "restore", "quota").map(check ->
+                (int) registry.get("store.data.mismatch").tag("check", check).gauge().value()).toList();
+    }
+
+    @Test
+    void theDataCheckIsQuietForRealOrdersAndNamesEachKindOfDamage() throws Exception {
+        String movement = """
+                INSERT INTO inventory_movements(product_id, order_id, movement_type, quantity_change,
+                    stock_before, stock_after, created_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)""";
+        jdbc.update(movement, product, null, "OPENING_BALANCE", 10, 0, 10);
+        active(5);
+        mvc.perform(buy(alice, 2, 150000)).andExpect(status().isCreated());
+        var second = mvc.perform(buy(bob, 1, 75000)).andExpect(status().isCreated()).andReturn();
+        long order = mapper.readTree(second.getResponse().getContentAsByteArray()).get("id").asLong();
+        mvc.perform(patch("/api/orders/" + order + "/cancel").header("Authorization", bob)).andExpect(status().isOk());
+        assertThat(mismatches()).containsExactly(0, 0, 0, 0);
+
+        jdbc.update("UPDATE products SET stock_quantity = stock_quantity + 1");
+        assertThat(mismatches()).containsExactly(1, 0, 0, 0);
+        // The same unit with a movement: the cancelled order gave its unit back twice, which "stock" cannot see.
+        jdbc.update(movement, product, order, "SALE_REVERSAL", 1, 8, 9);
+        assertThat(mismatches()).containsExactly(0, 0, 1, 0);
+        jdbc.update("UPDATE orders SET total_amount = total_amount + 1 WHERE id = ?", order);
+        jdbc.update("UPDATE flash_sales SET sold = sold + 1");
+        assertThat(mismatches()).containsExactly(0, 1, 1, 1);
     }
 
     @Test
