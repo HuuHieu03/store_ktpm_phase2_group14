@@ -118,7 +118,7 @@ class ScrapeAndExposureTest(unittest.TestCase):
 
     def test_nginx_blocks_actuator_and_sets_the_request_id(self):
         # AC-10 to AC-13
-        nginx = (ROOT / "docker" / "nginx.conf").read_text()
+        nginx = "".join((ROOT / "docker" / name).read_text() for name in ("nginx.conf", "nginx/site.conf"))
         self.assertRegex(nginx, r"location \^~ /actuator/ \{\s*return 404;")
         self.assertIn("proxy_set_header X-Request-Id $request_id;", nginx)
         self.assertIn("add_header X-Request-Id $request_id always;", nginx)
