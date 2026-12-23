@@ -101,7 +101,7 @@ RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_f
 | DB-02 | Tắt database, tìm sản phẩm | Lỗi rõ ràng trong vài giây | **Lỗ hổng** ở `986376f`: 500 `DATABASE_ERROR` sau 30,1 s. Đã sửa ở PR #24: chậm nhất 4,2 s |
 | NODE-01 | `verify_multi_instance.py --suites C`: tắt `api-1` khi có tải | Không lỗi | Đạt 23/12: 0 lỗi, 0 s gián đoạn. p95 trong lúc tắt: 2.840 ms, còn 109 ms sau khi sửa Nginx |
 | REPL-01 | `verify_replication.py`, rồi thêm `--failover` | Đồng bộ, khôi phục backup, chuyển DB được | Đạt 23/12: checksum khớp, mất 0 đơn; gián đoạn 75,5 s |
-| REPL-02 | `verify_read_replica.py` | Dữ liệu cũ không quá 1 s | Chưa chạy (15/12: trước khi gộp) |
+| REPL-02 | `verify_read_replica.py` | Dữ liệu cũ không quá 1 s | Đạt 23/12: tối đa 719 ms; tắt replica vẫn đọc được 100/100 |
 
 Chạy phần còn thiếu trên Docker (cần `.env`, xem README). Các script này tắt và bật container, chỉ chạy trên database thử:
 

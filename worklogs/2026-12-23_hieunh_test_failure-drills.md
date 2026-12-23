@@ -26,7 +26,7 @@ tags:
 ## 1. Tóm tắt
 
 - **Phạm vi:** `main` tại `20b19d7`, chạy trên bản sao riêng (project, database, mật khẩu riêng; Turnstile tắt). PR #30, #31, #32 đã merge.
-- **Kết quả:** phần lớn bài đạt. Tìm ra và sửa một điểm yếu ở Nginx. Còn hai bài phải chạy lại.
+- **Kết quả:** phần lớn bài đạt. Tìm ra và sửa một điểm yếu ở Nginx. Hai mục thời gian phục hồi chưa đạt ngưỡng 30 s.
 - **Điều kiện máy:** Docker chỉ có 3 GB RAM trên máy cá nhân đang chạy việc khác. Không so trực tiếp thời gian dưới đây với số 13–22/12.
 
 ## 2. Kết quả
@@ -42,8 +42,11 @@ tags:
 | Truy vấn lúc rảnh, 5 phút | Đạt sát ngưỡng | 29/phút, hạn 30. Có thêm job đối soát từ bước 9b |
 | Sao lưu, đồng bộ replica | Đạt | Checksum trùng khớp |
 | Mất hẳn MySQL chính, chuyển sang replica | **Chưa đạt thời gian** | Mất 0 đơn đã xác nhận; gián đoạn 75,5 s, ngưỡng 30 s (15/12: 26 s) |
-| Đọc từ replica | **Chạy lại** | 99% câu đọc vào replica; sau đó script bị giới hạn 10 đơn chờ chặn (409) |
-| Treo, tắt MySQL khi có tải (`verify_db_timeouts`) | **Chạy lại** | Docker bị treo giữa chừng nên kết quả không dùng được |
+| Đọc từ replica | Đạt | 401/401 câu đọc vào replica; giá mới thấy sau tối đa 32 ms, 719 ms khi replica ngừng cập nhật (hạn 1 s); tắt replica: 100/100 lượt đọc thành công |
+| Tắt MySQL khi có tải (`kill`) | Đạt | Báo lỗi sau tối đa 3,0 s; phục vụ lại 8,3–8,8 s sau khi MySQL chạy |
+| Treo MySQL khi có tải (`pause`) | Đạt | p95 2,9 s, lâu nhất 15,0 s (hạn 20 s); phục vụ lại sau 1,4–1,9 s |
+| Đơn phải chờ khóa (`lock`) | Đạt | Trả 503 sau 4,9 s |
+| Gửi lại đơn sau 20 lần treo (`replay`) | Đạt | 320 khóa, 320 đơn; 6 đơn đã lưu dù khách nhận lỗi, gửi lại không tạo đơn mới |
 | Cache còn sau khi khởi động lại cả hai backend | Chưa kết luận | 5 khóa còn 4; có thể do khóa hết hạn |
 
 ## 3. Điểm yếu đã sửa
@@ -59,6 +62,7 @@ Container bị tắt thì im lặng chứ không từ chối kết nối, nên N
 
 ## 4. Kế hoạch tiếp theo
 
-- [ ] Chạy lại hai bài hỏng.
+- [x] Chạy lại bài đọc từ replica (script cũ thiếu `version` khi đổi giá, đã sửa).
+- [x] Chạy thử `milestones` trên Linux với mốc đầu và mốc cuối, tải nhỏ: chạy trọn, kho không lệch.
 - [ ] Tìm lý do backend khởi động mất khoảng 43 s: do code hay do máy. Kịch bản `milestones` đo thời gian này ở từng mốc.
 - [ ] Đo hiệu năng trên Kaggle, gồm kịch bản mới `milestones`: 11 mốc trong một session.
