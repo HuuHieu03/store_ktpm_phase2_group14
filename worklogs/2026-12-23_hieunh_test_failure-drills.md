@@ -64,5 +64,5 @@ Container bị tắt thì im lặng chứ không từ chối kết nối, nên N
 
 - [x] Chạy lại bài đọc từ replica (script cũ thiếu `version` khi đổi giá, đã sửa).
 - [x] Chạy thử `milestones` trên Linux với mốc đầu và mốc cuối, tải nhỏ: chạy trọn, kho không lệch.
-- [ ] Tìm lý do backend khởi động mất khoảng 43 s: do code hay do máy. Kịch bản `milestones` đo thời gian này ở từng mốc.
-- [ ] Đo hiệu năng trên Kaggle, gồm kịch bản mới `milestones`: 11 mốc trong một session.
+- [x] Backend khởi động mất khoảng 43 s: phần lớn do máy. Trên Kaggle bản cuối mất 19–23 s, lâu hơn baseline 3–5 s.
+- [x] Đo hiệu năng trên Kaggle (WL-20261223-HIEUNH-007), gồm kịch bản mới `milestones`: 11 mốc trong một session.
