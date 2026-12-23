@@ -51,4 +51,4 @@ tags:
 
 - [ ] Khi demo: tắt chế độ ngủ, bật đường hầm ngay trước giờ, có sẵn bản localhost để dự phòng.
 - [ ] Nếu có tên miền: thử lại CF-05 với đường hầm cố định, và cấu hình WAF cùng giới hạn tần suất ở Cloudflare (Quick Tunnel không có).
-- [ ] Bước 9, 10, 11.
+- [ ] Bước 9, 10, 11. Bộ chỉ số đã chốt: M1–M7 trong `docs/yeu-cau-va-chi-so.md`.

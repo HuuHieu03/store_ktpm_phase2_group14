@@ -45,7 +45,7 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | Bước | Tình trạng |
 |---|---|
 | 1 | Xong, PR #26 |
-| 2 | Chờ nhóm. Tạm làm theo cột "Đề xuất" ở mục 5 |
+| 2 | Đã chốt bộ chỉ số. Các câu còn lại chờ nhóm, tạm làm theo cột "Đề xuất" ở mục 5 |
 | 3, 4 | Xong, PR #27 |
 | 5, 6 | Xong, PR #28 |
 | 7 | Xong, PR #29. Đăng nhập và đăng ký đã thử với khóa thật |
@@ -272,7 +272,7 @@ Các việc này cần tài khoản hoặc khóa bí mật của bạn. Khóa ch
 
 | # | Câu hỏi | Đề xuất | Cần trước |
 |---|---|---|---|
-| 1 | Ngưỡng M1–M7 và NFR ghi "Đề xuất" | Giữ như `yeu-cau-va-chi-so.md` | Bước 11 |
+| 1 | Ngưỡng M1–M7 và NFR ghi "Đề xuất" | **Đã chốt 23/12 (Hiếu):** dùng đúng bộ chỉ số trong `yeu-cau-va-chi-so.md`, không thêm bộ khác. Riêng ngưỡng M4 xem câu 3 | Xong |
 | 2 | Redis chết: chấp nhận token cũ sống tối đa 15 phút, hay làm 9c | Làm 9c nếu kịp | Bước 9c |
 | 3 | Thông lượng một SKU: giữ 45 đơn/giây hay hạ | Đo xong mới quyết | Bước 11 |
 | 4 | Cloudflare không trả lời thì đăng nhập có cho qua không | Đăng nhập cho qua, đăng ký thì không | Bước 7 |
