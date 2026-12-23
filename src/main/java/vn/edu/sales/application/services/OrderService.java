@@ -22,25 +22,24 @@ public class OrderService {
     private final UserRepository userRepository;
     private final TransactionRunner transactionRunner;
     private final InventoryStore inventory;
-    private final OrderSearchStore orderSearchStore;
     private final IdempotencyStore idempotency;
     private final FlashSaleService sales;
+    private final PriceCalculator prices;
     private final Duration placementTimeout;
     private final PurchaseLimits limits;
 
     public OrderService(OrderRepository orderRepository, ProductRepository productRepository,
                         UserRepository userRepository, TransactionRunner transactionRunner,
-                        InventoryStore inventory, OrderSearchStore orderSearchStore,
-                        IdempotencyStore idempotency, FlashSaleService sales, Duration placementTimeout,
-                        PurchaseLimits limits) {
+                        InventoryStore inventory, IdempotencyStore idempotency, FlashSaleService sales,
+                        PriceCalculator prices, Duration placementTimeout, PurchaseLimits limits) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
         this.transactionRunner = transactionRunner;
         this.inventory = inventory;
-        this.orderSearchStore = orderSearchStore;
         this.idempotency = idempotency;
         this.sales = sales;
+        this.prices = prices;
         this.placementTimeout = placementTimeout;
         this.limits = limits;
     }
@@ -161,15 +160,16 @@ public class OrderService {
 
         // Read the current price window only after taking the product locks. A competing buyer
         // may have used the last discount while we were waiting. Conflicts roll back stock too.
-        Map<Long, FlashSale> offers = sales.current(ids, true);
+        PriceCalculator.Prices current = prices.forOrder(ids);
         List<OrderItem> items = new ArrayList<>();
         for (CreateLine line : lines) {
             Product product = products.get(line.productId());
-            FlashSale offer = offers.get(product.id());
+            FlashSale offer = current.sale(product.id());
             if (offer != null && sales.claimedBy(offer, user.id()) + line.quantity() > limits.flashSaleUnits())
                 throw new BusinessConflictException("Mỗi khách chỉ được mua tối đa " + limits.flashSaleUnits()
                         + " suất Flash Sale của " + product.name());
-            BigDecimal price = offer == null ? product.price() : offer.priceFor(line.quantity());
+            if (offer != null) offer.requireUnits(line.quantity());
+            BigDecimal price = current.unitPrice(product.id(), product.price());
             items.add(new OrderItem(null, product.id(), product.name(), price, line.quantity(),
                     price.multiply(BigDecimal.valueOf(line.quantity()))));
         }
@@ -182,7 +182,7 @@ public class OrderService {
         Order saved = orderRepository.save(new Order(null, newOrderCode(), user.id(), recipientName,
                 recipientPhone, shippingAddress, OrderStatus.PENDING, null, null, null, items));
         for (CreateLine line : lines) {
-            FlashSale offer = offers.get(line.productId());
+            FlashSale offer = current.sale(line.productId());
             if (offer != null) sales.claim(offer, saved.id(), line.quantity());
             int after = stockAfter.get(line.productId());
             inventory.record(line.productId(), saved.id(), "SALE", -line.quantity(), after + line.quantity(),
@@ -191,15 +191,7 @@ public class OrderService {
         return saved;
     }
 
-    public OrderPage searchMine(String email, OrderStatus status, String code, int page, int size) {
-        return search(activeUser(email).id(), status, code, page, size);
-    }
-
-    private User activeUser(String email) {
-        return active(userRepository.findByEmail(email.toLowerCase(Locale.ROOT)));
-    }
-
-    private static User active(Optional<User> found) {
+    static User active(Optional<User> found) {
         User user = found.orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng"));
 
         if (user.status() != UserStatus.ACTIVE) {
@@ -214,36 +206,8 @@ public class OrderService {
                             .substring(0, 12).toUpperCase(Locale.ROOT);
     }
 
-    private OrderPage search(Long userId, OrderStatus status, String code, int page, int size) {
-        if (page < 0 || size < 1 || size > 100)
-            throw new IllegalArgumentException("page phải >= 0 và size trong khoảng 1-100");
-        String normalizedCode = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
-        if (normalizedCode.length() > 32) throw new IllegalArgumentException("Mã đơn hàng quá dài");
-        OrderSearchStore.Result result = orderSearchStore.search(userId, status, normalizedCode, page, size);
-        List<Order> items = orderRepository.findAllByIds(result.orderIds());
-        int totalPages = (int) ((result.totalElements() + size - 1) / size);
-        return new OrderPage(items, page, size, result.totalElements(), totalPages);
-    }
-
-    public Order getMineById(String customerEmail, Long id) {
-        User user = activeUser(customerEmail);
-        return orderRepository.findById(id).filter(order -> order.userId().equals(user.id()))
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + id));
-    }
-
-    public Order getAdminById(Long id) {
-        return orderRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + id));
-    }
-
-    public OrderPage searchAll(OrderStatus status, String code, int page, int size) {
-        return search(null, status, code, page, size);
-    }
-
     public record CreateLine(Long productId, int quantity) {
     }
-
-    public record OrderPage(List<Order> items, int page, int size, long totalElements, int totalPages) {}
 
     /** @param replayed true when the order was created by an earlier request with the same Idempotency-Key */
     public record Placement(Order order, boolean replayed) {}

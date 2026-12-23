@@ -8,8 +8,8 @@ import java.util.List;
 public interface CartStore {
     record Line(Long productId, String sku, String name, BigDecimal unitPrice,
                 int stockQuantity, String productStatus, int quantity, FlashSale flashSale) {
-        public Line withSale(FlashSale sale) {
-            return new Line(productId, sku, name, sale.salePrice(), stockQuantity, productStatus, quantity, sale);
+        public Line withPrice(BigDecimal price, FlashSale sale) {
+            return new Line(productId, sku, name, price, stockQuantity, productStatus, quantity, sale);
         }
     }
 

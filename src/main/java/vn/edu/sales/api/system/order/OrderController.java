@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import vn.edu.sales.application.services.OrderQueryService;
 import vn.edu.sales.application.services.OrderService;
 import vn.edu.sales.application.services.OrderStatusService;
 import vn.edu.sales.domain.model.Order;
@@ -21,12 +22,14 @@ import java.util.List;
 @RequestMapping("/api/orders")
 public class OrderController {
     private final OrderService orderService;
+    private final OrderQueryService orderQueries;
     private final OrderStatusService orderStatusService;
     private final OrderPlacementMetrics placementMetrics;
 
-    public OrderController(OrderService orderService, OrderStatusService orderStatusService,
+    public OrderController(OrderService orderService, OrderQueryService orderQueries, OrderStatusService orderStatusService,
                            OrderPlacementMetrics placementMetrics) {
         this.orderService = orderService;
+        this.orderQueries = orderQueries;
         this.orderStatusService = orderStatusService;
         this.placementMetrics = placementMetrics;
     }
@@ -59,12 +62,12 @@ public class OrderController {
     public PagedOrders mine(Authentication authentication,
                             @RequestParam(defaultValue = "0") int page,
                             @RequestParam(defaultValue = "20") int size) {
-        return PagedOrders.from(orderService.searchMine(authentication.getName(), null, "", page, size));
+        return PagedOrders.from(orderQueries.searchMine(authentication.getName(), null, "", page, size));
     }
 
     @GetMapping("/{id}")
     public OrderResponse detail(Authentication authentication, @PathVariable Long id) {
-        return OrderResponse.from(orderService.getMineById(authentication.getName(), id));
+        return OrderResponse.from(orderQueries.getMineById(authentication.getName(), id));
     }
 
     @GetMapping("/me/search")
@@ -73,7 +76,7 @@ public class OrderController {
                                   @RequestParam(defaultValue = "") String code,
                                   @RequestParam(defaultValue = "0") int page,
                                   @RequestParam(defaultValue = "20") int size) {
-        return PagedOrders.from(orderService.searchMine(authentication.getName(), status, code, page, size));
+        return PagedOrders.from(orderQueries.searchMine(authentication.getName(), status, code, page, size));
     }
 
     @PatchMapping("/{id}/cancel")
@@ -113,7 +116,7 @@ public class OrderController {
 
     public record PagedOrders(List<OrderResponse> items, int page, int size,
                               long totalElements, int totalPages) {
-        public static PagedOrders from(OrderService.OrderPage result) {
+        public static PagedOrders from(OrderQueryService.OrderPage result) {
             return new PagedOrders(result.items().stream().map(OrderResponse::from).toList(),
                     result.page(), result.size(), result.totalElements(), result.totalPages());
         }

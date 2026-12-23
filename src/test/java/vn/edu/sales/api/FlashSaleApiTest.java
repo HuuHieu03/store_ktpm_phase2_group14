@@ -139,6 +139,27 @@ class FlashSaleApiTest {
     }
 
     @Test
+    void cartAndOrderAgreeOnThePriceOfEveryLine() throws Exception {
+        active(3);
+        var regular = products.save(new Product(null, "REG-2", "Mouse", "", new BigDecimal("50000"),
+                3, ProductStatus.ACTIVE, null));
+        for (Long id : List.of(product, regular.id()))
+            mvc.perform(put("/api/cart/items/" + id).header("Authorization", alice)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":2}")).andExpect(status().isOk());
+        var cart = mapper.readTree(mvc.perform(get("/api/cart").header("Authorization", alice))
+                .andReturn().getResponse().getContentAsByteArray());
+        // No expectedTotal, so nothing but the shared price calculation makes the two agree.
+        var order = mapper.readTree(mvc.perform(post("/api/cart/checkout").header("Authorization", alice)
+                .contentType(MediaType.APPLICATION_JSON).content("{" + ADDRESS + "}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray()).get("items");
+        java.util.Map<Long, BigDecimal> shown = new java.util.HashMap<>(), charged = new java.util.HashMap<>();
+        cart.forEach(l -> shown.put(l.get("productId").asLong(), l.get("unitPrice").decimalValue().stripTrailingZeros()));
+        order.forEach(l -> charged.put(l.get("productId").asLong(), l.get("unitPrice").decimalValue().stripTrailingZeros()));
+        assertThat(charged).hasSize(2).isEqualTo(shown);
+        assertThat(charged.get(product)).isEqualByComparingTo("75000");
+    }
+
+    @Test
     void lastPhysicalUnitGetsDiscountAndRegularItemsKeepTheirPrice() throws Exception {
         active(10);
         var regular = products.save(new Product(null, "REG-1", "Mouse", "", new BigDecimal("50000"),

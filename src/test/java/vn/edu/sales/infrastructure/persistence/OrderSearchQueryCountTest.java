@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.edu.sales.application.port.out.ProductRepository;
 import vn.edu.sales.application.port.out.UserRepository;
+import vn.edu.sales.application.services.OrderQueryService;
 import vn.edu.sales.application.services.OrderService;
 import vn.edu.sales.domain.model.*;
 
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(OrderSearchQueryCountTest.QueryCounterConfig.class)
 class OrderSearchQueryCountTest {
     @Autowired OrderService orderService;
+    @Autowired OrderQueryService orderQueries;
     @Autowired UserRepository users;
     @Autowired ProductRepository products;
     @Autowired JdbcTemplate jdbc;
@@ -61,7 +63,7 @@ class OrderSearchQueryCountTest {
     void searchAllFetchesFullPageWithItemsInAtMostThreeQueries() {
         sqlCounter.set(0);
 
-        OrderService.OrderPage page = orderService.searchAll(null, "", 0, 20);
+        OrderQueryService.OrderPage page = orderQueries.searchAll(null, "", 0, 20);
         int queries = sqlCounter.get();
 
         assertThat(page.items()).hasSize(20);
@@ -76,7 +78,7 @@ class OrderSearchQueryCountTest {
     void searchMineFetchesFullPageWithItemsWithoutNPlusOne() {
         sqlCounter.set(0);
 
-        OrderService.OrderPage page = orderService.searchMine(aliceEmail, OrderStatus.PENDING, "", 0, 20);
+        OrderQueryService.OrderPage page = orderQueries.searchMine(aliceEmail, OrderStatus.PENDING, "", 0, 20);
         int queries = sqlCounter.get();
 
         assertThat(page.items()).hasSize(20);
@@ -89,7 +91,7 @@ class OrderSearchQueryCountTest {
     void searchEmptyPageDoesNotTriggerBatchFetch() {
         sqlCounter.set(0);
 
-        OrderService.OrderPage page = orderService.searchAll(OrderStatus.COMPLETED, "NO_MATCH", 0, 20);
+        OrderQueryService.OrderPage page = orderQueries.searchAll(OrderStatus.COMPLETED, "NO_MATCH", 0, 20);
         int queries = sqlCounter.get();
 
         assertThat(page.items()).isEmpty();
