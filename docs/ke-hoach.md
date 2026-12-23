@@ -55,7 +55,7 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | 9c | Tạm không làm (chốt 23/12) |
 | 10 | Đã diễn tập trên Docker; còn UI-07 trên điện thoại. Phục hồi backend và chuyển replica chưa đạt 30 giây |
 | 11 | Xong: M1–M5 bản cuối và ba lượt so 11 mốc. Còn chốt ngưỡng M4 (mục 5, câu 3) |
-| 12 | Có ADR Flash Sale, ADR Cloudflare (gồm thời gian gọi siteverify) và nội dung sửa đặc tả. Còn chép vào file đặc tả, README (PR #35), sheet tiến độ, báo cáo |
+| 12 | Có ADR Flash Sale, ADR Cloudflare (gồm thời gian gọi siteverify) và nội dung sửa đặc tả. README và tài liệu viết lại xong (PR #35). Còn chép vào file đặc tả, sheet tiến độ, báo cáo |
 
 Tổng kết, việc còn lại và lưu ý khi demo: [worklog 23/12](../worklogs/2026-12-23_hieunh_docs_phase2-status-summary.md).
 

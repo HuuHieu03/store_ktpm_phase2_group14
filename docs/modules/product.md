@@ -80,12 +80,12 @@ Bài Flash Sale chạy trên máy cá nhân với MySQL 9.0.1 và một backend;
 
 ## 5. Hạn chế
 
-- Tìm kiếm với từ khóa chưa có trong cache vẫn quét cả bảng. Kịch bản tải không gọi API tìm kiếm và Flash Sale, nên **chưa đo** hai phần này.
+- Tìm kiếm với từ khóa chưa có trong cache vẫn quét cả bảng. **Chưa đo** tìm kiếm và mua Flash Sale khi có tải; danh sách Flash Sale đã đo.
 - Khi hai sản phẩm cùng có Flash Sale, đơn của sản phẩm này có thể phải chờ đơn của sản phẩm kia: thử một lần thấy chờ 3,15 giây.
   Chưa đo dưới tải.
-- Chưa có ADR riêng cho Flash Sale.
 
-**Nguồn:** [cache Caffeine](../../worklogs/2026-11-18_dagoustic_perf_caffeine-product-cache.md),
+**Nguồn:** [ADR Flash Sale](../../worklogs/2026-12-23_hieunh_db_adr-flash-sale.md),
+[cache Caffeine](../../worklogs/2026-11-18_dagoustic_perf_caffeine-product-cache.md),
 [chuyển sang Redis](../../worklogs/2026-12-08_dagoustic_arch_multi-instance-redis-cache.md),
 [khóa lạc quan cho sản phẩm (L3)](../../worklogs/2026-12-10_hieunh_arch_l3-admin-product-inventory.md),
 [cache Flash Sale](../../worklogs/2026-12-23_hieunh_performance_lean-metrics.md),

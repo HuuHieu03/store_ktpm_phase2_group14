@@ -130,6 +130,8 @@ rồi chạy lại `docker compose up -d`.
 
 - Chỉ điền một trong hai khóa thì backend không khởi động.
 - Chưa có tài khoản Cloudflare thì dùng [khóa thử](https://developers.cloudflare.com/turnstile/troubleshooting/testing/); khóa này cho mọi người qua.
+- Đăng nhập chậm hơn khoảng 2 giây hoặc đăng ký trả 503 thì kiểm DNS của Docker: mục 5 của
+  [worklog tổng kết](../worklogs/2026-12-23_hieunh_docs_phase2-status-summary.md).
 - Các script `verify_*` và kịch bản tải cần tắt phần này.
 
 ### 3.5 Đưa ra Internet (Cloudflare Tunnel)

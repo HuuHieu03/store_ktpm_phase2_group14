@@ -32,7 +32,7 @@ VĐ-01 đến VĐ-26 có từ cuối Phase 1. VĐ-27 đến VĐ-36 phát hiện 
 | VĐ-09 | Tìm bằng `LIKE '%từ khóa%'` nên không dùng được index | **Một phần:** cache trang kết quả; đơn hàng có thêm 4 index | Từ khóa mới vẫn quét cả bảng | Chưa đo |
 | VĐ-11 | Hai admin sửa cùng lúc thì ghi đè nhau, có thể xóa mất số vừa bán | Bắt buộc gửi `version`; `PUT` không sửa tồn kho (*Optimistic concurrency*) | Form mở lâu có thể bị 409, phải mở lại | Một 200, một 409 |
 | VĐ-30 | Giá Flash Sale tính ở hai nơi, giỏ và đơn có thể lệch giá | Gom về `PriceCalculator` | Không | Test: giỏ và đơn cùng giá |
-| VĐ-31 | Mỗi trang đang mở hỏi danh sách Flash Sale 15 giây một lần, lần nào cũng đọc database | Giữ trong RAM 5 giây | Số suất hiển thị trễ tối đa 5 giây | Tối đa 1 câu SQL mỗi 5 giây; chưa đo tải |
+| VĐ-31 | Mỗi trang đang mở hỏi danh sách Flash Sale 15 giây một lần, lần nào cũng đọc database | Giữ trong RAM 5 giây | Số suất hiển thị trễ tối đa 5 giây | SQL mỗi lần xem: 1,03 → 0,04 (Kaggle, 3 lượt) |
 
 ## 3. Tồn kho: [modules/inventory.md](modules/inventory.md)
 
@@ -87,4 +87,6 @@ VĐ-01 đến VĐ-26 có từ cuối Phase 1. VĐ-27 đến VĐ-36 phát hiện 
 
 1. **Đăng nhập là chỗ nghẽn khi đông.** Từ 400 user, p95 vượt 500 ms và có lượt bị trả 503, nên sức chứa chưa tăng.
 2. **Một SKU nóng chưa đạt 45 đơn/giây** (đo được 35,3). Muốn tăng phải chia kho thành nhiều phần hoặc dùng hàng đợi.
-3. **Chưa có ADR riêng** cho Flash Sale và Cloudflare.
+3. **Flash Sale chưa đo khi nhiều người cùng mua.** Mới đo phần xem danh sách.
+
+Quyết định kiến trúc: [Flash Sale](../worklogs/2026-12-23_hieunh_db_adr-flash-sale.md), [Cloudflare](../worklogs/2026-12-23_hieunh_infra_adr-cloudflare.md).
