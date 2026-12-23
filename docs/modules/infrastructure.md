@@ -1,6 +1,6 @@
 # Hạ tầng
 
-*Đối chiếu: `main` tại `20b19d7`, 23/12/2026. Thuộc tính: sẵn sàng, phục hồi, bảo mật, quan sát được. Yêu cầu: NFR-07 đến 11, 21 đến 23, 26.*
+*Đối chiếu: `main` tại `4b8e01c`, 23/12/2026. Thuộc tính: sẵn sàng, phục hồi, bảo mật, quan sát được. Yêu cầu: NFR-07 đến 11, 21 đến 23, 26.*
 
 ## 1. Kiến trúc
 
@@ -52,7 +52,7 @@ flowchart TD
 | MySQL chết thì báo lỗi trong vài giây | Đông khách tranh một SKU thì có 503 dù MySQL khỏe |
 | Mất MySQL chính vẫn xem được sản phẩm (khi bật replica) | Danh mục có thể cũ tối đa khoảng 750 ms; tốn thêm một MySQL |
 | Chép bất đồng bộ nên không làm chậm đặt hàng | Không bảo đảm mất 0 đơn khi MySQL chính chết |
-| Biết hỏng ở đâu trong khoảng 15 giây | CPU backend tăng 12–32 điểm % |
+| Biết hỏng ở đâu trong khoảng 15 giây | CPU backend tăng 6,9–7,5 điểm % |
 | Có HTTPS mà không mở cổng (Cloudflare Tunnel) | Cloudflare nhìn thấy nội dung đã giải mã |
 
 ## 4. Kết quả trước và sau
@@ -66,16 +66,15 @@ Bảng đầy đủ ở [results.md, mục 5](../results.md#5-chịu-lỗi-và-p
 | Nâng replica khi MySQL chính chết | Mất 210 đơn (quy trình cũ) | Mất 0/2.751 đơn | Đạt, nhưng không bảo đảm |
 | Xem sản phẩm khi MySQL chính chết | Thành công 15,9% | Thành công 100% (bật replica) | Đạt |
 | Cảnh báo sự cố | Không có | Trong 9–15 giây | Đạt |
-| Chi phí CPU của giám sát | – | +12–32 điểm %, ngưỡng 5 | Chưa đạt |
+| Chi phí CPU của giám sát | – | +6,9–7,5 điểm %, ngưỡng 5 | Chưa đạt |
 
-Ngày 23/12 nhóm đã giảm số chuỗi dữ liệu mỗi backend từ 457 xuống 126. Chưa đo lại CPU sau khi giảm.
+Chi phí giám sát trước đó là 12–32 điểm %; ngày 23/12 nhóm giảm số chuỗi dữ liệu mỗi backend từ 457 xuống 126 rồi đo lại.
 
 ## 5. Hạn chế
 
 - Một Nginx, một máy. Chuyển database làm tay, và sau khi chuyển không còn replica.
 - **Thời gian phục hồi gần đây chưa đạt ngưỡng 30 giây.** Diễn tập 23/12 trên máy 3 GB RAM: backend chạy lại sau 35–45 giây, chuyển database
-  mất 75,5 giây. Chưa rõ do code hay do máy. Kết quả nằm ở
-  [PR #33](https://github.com/HuuHieu03/store_ktpm_phase2_group14/pull/33), chưa vào `main`.
+  mất 75,5 giây. Phần lớn là thời gian khởi động backend: khoảng 43 giây trên máy này, 19–23 giây trên Kaggle.
 - Backend mất MySQL vẫn nhận request từ Nginx, vì bản Nginx miễn phí không đọc readiness.
 - `GET /api/health` vẫn luôn trả `UP`. Muốn biết tình trạng thật phải dùng `/actuator/health/readiness`.
 - Quick Tunnel của Cloudflare mất địa chỉ khi máy ngủ lâu. Có tên miền riêng thì dùng đường hầm cố định.
@@ -86,4 +85,5 @@ Ngày 23/12 nhóm đã giảm số chuỗi dữ liệu mỗi backend từ 457 xu
 [ADR báo lỗi sớm (INFRA-01)](../../worklogs/2026-12-22_sonha_infra_adr-db-fail-fast.md),
 [ADR giám sát (OBS-01)](../../worklogs/2026-12-22_sonha_infra_adr-observability.md),
 [một cổng và Cloudflare](../../worklogs/2026-12-23_hieunh_infra_single-port-cloudflare.md),
-[gọn số đo](../../worklogs/2026-12-23_hieunh_performance_lean-metrics.md).
+[gọn số đo](../../worklogs/2026-12-23_hieunh_performance_lean-metrics.md),
+[diễn tập sự cố](../../worklogs/2026-12-23_hieunh_test_failure-drills.md).

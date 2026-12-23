@@ -11,14 +11,14 @@ Backend REST cho một cửa hàng: công bố sản phẩm, nhận đơn, đặ
 
 | | Trước | Sau |
 |---|---:|---:|
-| p95 xem sản phẩm, 400 user | 150 ms | 12 ms |
-| p95 đặt hàng, 400 user | 190 ms | 60 ms |
+| p95 xem sản phẩm, 400 user | 190 ms | 56 ms |
+| p95 đặt hàng, 400 user | 230 ms | 150 ms |
 | Lần gửi lại tạo đơn trùng | 1.903 / 1.903 | 0 / 3.505 |
 | Request lỗi khi mất 1 backend | 34,09% | 0% |
 | Chờ lâu nhất khi MySQL chết | 60 giây | 4,2 giây |
 
-Chưa đạt: một sản phẩm nóng chỉ bán được 37,8–40,1 đơn/giây (ngưỡng 45), và giám sát tốn thêm 12–32 điểm % CPU (ngưỡng 5).
-Bản cuối chưa được đo tải lại. Môi trường đo và số đầy đủ: [docs/results.md](docs/results.md).
+Chưa đạt: một sản phẩm nóng chỉ bán được 35,3 đơn/giây (ngưỡng 45); giám sát tốn thêm 6,9–7,5 điểm % CPU (ngưỡng 5);
+backend chết cần 35–45 giây để chạy lại (ngưỡng 30). Đăng nhập chậm hơn trước khi vượt 300 user. Môi trường đo và số đầy đủ: [docs/results.md](docs/results.md).
 
 ## 2. Kiến trúc
 

@@ -64,6 +64,9 @@ nếu giá đã đổi thì server trả 409 để khách xem lại. Suất đư
 
 Lượt đo này dùng một backend với cache trong RAM (Caffeine), chưa phải Redis.
 
+**Bản cuối, đo 23/12** (so với baseline đo lại cùng ngày): p95 danh sách 56 → 20 ms ở 300 user, 190 → 56 ms ở 400 user,
+640 → 51 ms ở 500 user. Chi tiết: [results.md, mục 2.1](../results.md#21-bản-cuối-2312).
+
 **Tính đúng**
 
 | Bài kiểm | Trước | Sau |

@@ -71,6 +71,9 @@ p95 toàn hệ thống tăng vì các lượt đăng nhập phải xếp hàng.
 | 400 | 540 ms | 410 ms | Đạt |
 | 500 | 1.200 ms | 1.900 ms, lỗi 11/2.012 lượt | Chưa đạt |
 
+**Bản cuối, đo 23/12** (so với baseline đo lại cùng ngày): 360 → 440 ms ở 300 user, 630 → 2.100 ms ở 400 user,
+1.300 → 2.200 ms ở 500 user. Đăng nhập chậm hơn trước và là chỗ giới hạn sức chứa của cả hệ thống ở 300 user. Chi tiết: [results.md, mục 2.1](../results.md#21-bản-cuối-2312).
+
 **Bảo mật.** Các bài RATE và AUTH trong [kịch bản kiểm thử](../kich-ban-kiem-thu.md):
 
 | Bài kiểm | Trước khi làm | Sau khi làm |

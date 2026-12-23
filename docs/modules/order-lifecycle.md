@@ -66,6 +66,9 @@ stateDiagram-v2
 | 400 | 180 ms | 42 ms | 24 ms | Đạt |
 | 500 | 710 ms | 64 ms | 34 ms | Đạt |
 
+**Bản cuối, đo 23/12** (so với baseline đo lại cùng ngày): 93 → 33 ms ở 300 user, 250 → 69 ms ở 400 user, 790 → 60 ms ở 500 user.
+Chi tiết: [results.md, mục 2.1](../results.md#21-bản-cuối-2312).
+
 Số câu SQL cho một trang 20 đơn: 22 → tối đa 3, có test canh (`OrderSearchQueryCountTest`).
 
 **Tính đúng khi tranh chấp**

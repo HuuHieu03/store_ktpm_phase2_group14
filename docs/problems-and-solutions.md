@@ -1,13 +1,13 @@
 # Vấn đề và giải pháp
 
-*Đối chiếu: `main` tại `20b19d7`, 23/12/2026.*
+*Đối chiếu: `main` tại `4b8e01c`, 23/12/2026.*
 
 VĐ-01 đến VĐ-26 có từ cuối Phase 1. VĐ-27 đến VĐ-36 phát hiện trong lúc làm Phase 2.
 
 | Trạng thái | Số vấn đề | Mã |
 |---|---:|---|
-| Đã xong | 31 | Các mã còn lại |
-| Một phần | 4 | VĐ-03, VĐ-04, VĐ-09, VĐ-24 |
+| Đã xong | 32 | Các mã còn lại |
+| Một phần | 3 | VĐ-03, VĐ-04, VĐ-09 |
 | Chưa làm | 1 | VĐ-21 |
 
 "Đã xong" nghĩa là code đã ở `main` và có bài kiểm hoặc số đo. Số đo và môi trường đo nằm ở [results.md](results.md).
@@ -28,7 +28,7 @@ VĐ-01 đến VĐ-26 có từ cuối Phase 1. VĐ-27 đến VĐ-36 phát hiện 
 
 | Mã | Vấn đề | Giải pháp | Đánh đổi | Kết quả |
 |---|---|---|---|---|
-| VĐ-01 | Mọi lượt xem đều đọc MySQL | Cache 30 giây cho chi tiết, 10 giây cho danh sách (*Cache-aside*) | Có thể hiện dữ liệu cũ khi Redis vừa hỏng | p95 danh sách ở 400 user: 150 → 12 ms |
+| VĐ-01 | Mọi lượt xem đều đọc MySQL | Cache 30 giây cho chi tiết, 10 giây cho danh sách (*Cache-aside*) | Có thể hiện dữ liệu cũ khi Redis vừa hỏng | p95 danh sách ở 400 user: 190 → 56 ms |
 | VĐ-09 | Tìm bằng `LIKE '%từ khóa%'` nên không dùng được index | **Một phần:** cache trang kết quả; đơn hàng có thêm 4 index | Từ khóa mới vẫn quét cả bảng | Chưa đo |
 | VĐ-11 | Hai admin sửa cùng lúc thì ghi đè nhau, có thể xóa mất số vừa bán | Bắt buộc gửi `version`; `PUT` không sửa tồn kho (*Optimistic concurrency*) | Form mở lâu có thể bị 409, phải mở lại | Một 200, một 409 |
 | VĐ-30 | Giá Flash Sale tính ở hai nơi, giỏ và đơn có thể lệch giá | Gom về `PriceCalculator` | Không | Test: giỏ và đơn cùng giá |
@@ -69,15 +69,15 @@ VĐ-01 đến VĐ-26 có từ cuối Phase 1. VĐ-27 đến VĐ-36 phát hiện 
 
 | Mã | Vấn đề | Giải pháp | Đánh đổi | Kết quả |
 |---|---|---|---|---|
-| VĐ-03 | Hệ thống chậm hẳn từ 300–400 user | **Một phần:** cache, bulkhead; có 2 backend nhưng chưa đo sức chứa | Xem từng phần | Sức chứa 300 → 400 user với 1 backend |
+| VĐ-03 | Hệ thống chậm hẳn từ 300–400 user | **Một phần:** cache, bulkhead; có 2 backend nhưng chưa đo sức chứa | Xem từng phần | Mua sắm ở 500 user nhanh hơn 5–13 lần, nhưng sức chứa vẫn 300 user vì đăng nhập |
 | VĐ-17 | Một backend chết là mất dịch vụ | 2 backend sau Nginx, trạng thái để ở Redis (*Redundancy*) | Thêm Nginx và Redis phải vận hành | Tắt 1 backend: lỗi 34,09% → 0% |
 | VĐ-18 | `/api/health` luôn báo `UP` | Readiness kiểm MySQL chạy nền | Phát hiện chậm thêm tối đa 5 giây; `/api/health` vẫn như cũ | Báo 503 sau 4,1–6,8 giây |
-| VĐ-19 | Không có số đo, không dò được request lỗi | Prometheus, Grafana, `X-Request-Id` | CPU backend tăng 12–32 điểm % | Dò được 20/20 request lỗi |
+| VĐ-19 | Không có số đo, không dò được request lỗi | Prometheus, Grafana, `X-Request-Id` | CPU backend tăng 6,9–7,5 điểm % | Dò được 20/20 request lỗi |
 | VĐ-20 | MySQL chết thì request treo 30 giây | Bốn giới hạn thời gian chờ (*Fail fast*) | Đông khách tranh một SKU thì có 503 | Chậm nhất 60,0 → 4,2 giây |
 | VĐ-21 | Chưa có cách cập nhật bản mới mà không gián đoạn | **Chưa làm** | – | – |
 | VĐ-22 | Không có backup | Replica, backup lấy từ replica | Thêm một MySQL | Khôi phục trong 3,64 giây, dữ liệu khớp |
 | VĐ-23 | Container chạy quyền root | Chạy bằng người dùng `app`, giới hạn bộ nhớ | Không | Có trong `Dockerfile` |
-| VĐ-24 | Chỉ đo tới 60 user | **Một phần:** kịch bản tới 500 user, một SKU, gửi lại | Tốn thời gian chạy | Chưa chạy 1.000 user và 30 phút liên tục |
+| VĐ-24 | Chỉ đo tới 60 user | Kịch bản tới 1.000 user, 30 phút liên tục, một SKU, gửi lại | Tốn thời gian chạy | Đã đo bản cuối 23/12 |
 | VĐ-25 | Package lệch thư mục | Đổi lại cho khớp | Không | 4 class đã sửa |
 | VĐ-33 | MySQL, Redis mở cổng trên máy chủ | Chỉ mở một cổng Nginx (*Limit exposure*) | Muốn xem database phải bật `compose.dev.yaml` | Kiểm trong CI |
 | VĐ-34 | Redis chết thì request nào cũng chờ hết 500 ms | *Circuit breaker* dùng chung cho cache, token, bộ đếm | Redis sống lại phải đợi khoảng 15 giây | Xem [results.md](results.md#5-chịu-lỗi-và-phục-hồi) |
@@ -85,6 +85,6 @@ VĐ-01 đến VĐ-26 có từ cuối Phase 1. VĐ-27 đến VĐ-36 phát hiện 
 
 ## 8. Việc còn lại
 
-1. **Đo tải bản cuối** (bước 11 của [ke-hoach.md](ke-hoach.md)). Số hiện có dừng ở 10/12, trước khi có Flash Sale, giám sát và khóa theo khách.
-2. **Một SKU nóng chưa đạt 45 đơn/giây.** Muốn tăng phải chia kho thành nhiều phần hoặc dùng hàng đợi.
+1. **Đăng nhập là chỗ nghẽn khi đông.** Từ 400 user, p95 vượt 500 ms và có lượt bị trả 503, nên sức chứa chưa tăng.
+2. **Một SKU nóng chưa đạt 45 đơn/giây** (đo được 35,3). Muốn tăng phải chia kho thành nhiều phần hoặc dùng hàng đợi.
 3. **Chưa có ADR riêng** cho Flash Sale và Cloudflare.

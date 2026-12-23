@@ -75,8 +75,8 @@ Ba điểm **không được đổi thứ tự**:
 Thông lượng **không tăng**: thời gian chờ nằm ở lúc ghi đĩa khi commit, không nằm ở cách khóa. Cái được là câu lệnh đơn giản hơn
 và thứ tự khóa an toàn. Bán vượt: 0 ở cả hai bản (tồn 300, bán đúng 300).
 
-**Trạng thái với ngưỡng 45 đơn/giây (NFR-15): Chưa đạt.** Ngày 22/12 đo được 37,8–40,1 ở 100 user, nhưng bằng kịch bản khác
-(`db_timeouts`). Phải chạy lại `hotspot` rồi mới biết có giảm thật hay không.
+**Trạng thái với ngưỡng 45 đơn/giây (NFR-15): Chưa đạt.** [Bản cuối](../../performance/results/20261223T131108Z_hotspot/REPORT.md) đo ngày 23/12
+được 35,3 ở 100 user. Máy đo khác với bảng trên, nên chưa kết luận được là code làm chậm đi.
 
 **Gửi lại đơn.** [Kaggle 08/12](../../performance/results/20261208T122041Z/REPORT.md) (`9285df2`), 50 user, mỗi đơn gửi hai lần:
 
@@ -95,6 +95,9 @@ và thứ tự khóa an toàn. Bán vượt: 0 ở cả hai bản (tồn 300, b�
 | 400 | 190 ms | 60 ms | Đạt |
 | 500 | 650 ms | 78 ms | Đạt |
 
+**Bản cuối, đo 23/12** (so với baseline đo lại cùng ngày): 140 → 110 ms ở 300 user, 230 → 150 ms ở 400 user, 710 → 130 ms ở 500 user.
+Chi tiết: [results.md, mục 2.1](../results.md#21-bản-cuối-2312).
+
 **Giới hạn mỗi khách.** Jar với H2, 23/12: một khách gửi 30 đơn cùng lúc khi còn 30 món. Trước: giữ hết kho. Sau: 10 đơn được nhận, 20 bị từ chối.
 
 ## 5. Hạn chế
@@ -102,7 +105,7 @@ và thứ tự khóa an toàn. Bán vượt: 0 ở cả hai bản (tồn 300, b�
 - Khóa dòng khách và Flash Sale thêm vào **sau** các lượt đo ở trên, nên chưa biết ảnh hưởng tới thông lượng.
 - `Idempotency-Key` là tùy chọn. Client không gửi thì vẫn có thể tạo đơn trùng; trang web của nhóm có gửi.
 - H2 không giống MySQL về khóa dòng. Test xanh trên H2 chưa đủ; thay đổi luồng này phải kiểm trên MySQL.
-- 200 user cùng mua một SKU: có lượt 53% đơn bị trả 503 vì chờ kết nối quá 3 giây.
+- 200 user cùng mua một SKU: 42,8% đơn bị trả 503 ở bản cuối, có lượt trước đó 53%.
 
 **Nguồn:** [ADR trừ kho nguyên tử](../../worklogs/2026-11-22_sonha_db_adr-atomic-stock-update.md),
 [ADR Idempotency-Key](../../worklogs/2026-12-08_sonha_db_adr-idempotency-key.md),
