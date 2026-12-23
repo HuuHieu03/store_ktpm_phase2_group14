@@ -99,13 +99,15 @@ RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_f
 | REDIS-07 | Bật lại Redis, đợi 15 s | Circuit breaker về `CLOSED` | Đạt |
 | DB-01 | Tắt database, gọi `/api/health` | Báo không sẵn sàng | **Lỗ hổng** ở `986376f`: vẫn 200 `UP`. Từ PR #21 dùng `/actuator/health/readiness`: trả 503 sau tối đa 4,4 s |
 | DB-02 | Tắt database, tìm sản phẩm | Lỗi rõ ràng trong vài giây | **Lỗ hổng** ở `986376f`: 500 `DATABASE_ERROR` sau 30,1 s. Đã sửa ở PR #24: chậm nhất 4,2 s |
-| NODE-01 | `verify_multi_instance.py --suites C`: tắt `api-1` khi có tải | Không lỗi | Chưa chạy (13/12: 0% lỗi, 0 s gián đoạn) |
+| NODE-01 | `verify_multi_instance.py --suites C`: tắt `api-1` khi có tải | Không lỗi | Đạt 23/12: 0 lỗi, 0 s gián đoạn. p95 trong lúc tắt: 2.840 ms, còn 109 ms sau khi sửa Nginx |
 | REPL-01 | `verify_replication.py`, rồi thêm `--failover` | Đồng bộ, khôi phục backup, chuyển DB được | Chưa chạy (15/12: trước khi gộp) |
 | REPL-02 | `verify_read_replica.py` | Dữ liệu cũ không quá 1 s | Chưa chạy (15/12: trước khi gộp) |
 
 Chạy phần còn thiếu trên Docker (cần `.env`, xem README). Các script này tắt và bật container, chỉ chạy trên database thử:
 
 ```powershell
+# Một khách giả đặt 100 đơn, nhiều hơn giới hạn 10 đơn chờ
+$env:ORDER_MAX_PENDING = "1000000"
 docker compose -f compose.yaml -f compose.replication.yaml up --build -d --wait
 python performance/verify_multi_instance.py --suites A,B,C,D,E
 python performance/verify_redis_circuit_breaker.py

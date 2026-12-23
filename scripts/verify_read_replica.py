@@ -162,6 +162,8 @@ def check_read_your_writes(store, compose, trials):
         missing = 0
         for _ in range(trials):
             status, order, _ = store.order(customer, store.product["id"])
+            check(status != 409, "Order refused with 409: start the backends with ORDER_MAX_PENDING=1000000, "
+                                 "one customer places every order of this check")
             check(status == 201, f"Order failed with {status}")
             s1, page, _ = store.call("GET", "/api/orders/me?page=0&size=5", token=customer)
             s2, detail, _ = store.call("GET", f"/api/orders/{order['id']}", token=customer)
