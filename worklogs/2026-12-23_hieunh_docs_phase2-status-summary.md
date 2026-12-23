@@ -56,7 +56,7 @@ Chưa rõ nguyên nhân: `cache1` hết kết nối database ở lượt đo B, 
 
 ## 4. Còn lại
 
-- [ ] Merge PR #35 (Sơn viết lại README và tài liệu). Dòng 105 của `docs/results.md` cần thêm lượt đo thứ ba: mua dồn +24%.
+- [x] Rà và merge PR #35 (Sơn viết lại README và tài liệu); cập nhật các dòng đã cũ: lượt đo thứ ba, link ADR.
 - [ ] Người có quyền sửa file đặc tả chép nội dung từ [dac-ta-sua-doi.md](../docs/dac-ta-sua-doi.md) vào.
 - [ ] Thử giao diện trên điện thoại (UI-07).
 - [ ] Nhóm chốt ngưỡng đơn/giây, và việc cho đăng nhập qua khi Cloudflare không trả lời.

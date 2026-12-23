@@ -80,7 +80,8 @@ Chi phí giám sát trước đó là 12–32 điểm %; ngày 23/12 nhóm giả
 - Quick Tunnel của Cloudflare mất địa chỉ khi máy ngủ lâu. Có tên miền riêng thì dùng đường hầm cố định.
 - Chưa có cách cập nhật bản mới mà không gián đoạn (VĐ-21).
 
-**Nguồn:** [multi-instance và Redis](../../worklogs/2026-12-08_dagoustic_arch_multi-instance-redis-cache.md),
+**Nguồn:** [ADR Cloudflare](../../worklogs/2026-12-23_hieunh_infra_adr-cloudflare.md),
+[multi-instance và Redis](../../worklogs/2026-12-08_dagoustic_arch_multi-instance-redis-cache.md),
 [ADR replica (L9)](../../worklogs/2026-12-15_sonha_db_adr-mysql-replication.md),
 [ADR báo lỗi sớm (INFRA-01)](../../worklogs/2026-12-22_sonha_infra_adr-db-fail-fast.md),
 [ADR giám sát (OBS-01)](../../worklogs/2026-12-22_sonha_infra_adr-observability.md),

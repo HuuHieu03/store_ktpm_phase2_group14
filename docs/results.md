@@ -102,7 +102,7 @@ Kaggle, mọi user cùng mua một sản phẩm và không nghỉ.
 
 **Bản cuối** ([23/12](../performance/results/20261223T131108Z_hotspot/REPORT.md), `20b19d7`): 28,9 / 32,5 / 35,3 đơn/giây ở 10 / 50 / 100 user.
 Ở 200 user, 42,8% đơn bị trả 503 vì có giới hạn số đơn xử lý cùng lúc. Bán đúng 300/300, 0 deadlock.
-So 11 phiên bản trên cùng một máy thì một lượt giảm 28%, một lượt tăng 19%, nên **chưa kết luận** được code làm nhanh hay chậm đi.
+So 11 phiên bản, mỗi lượt trên một máy: một lượt giảm 28%, hai lượt tăng 19% và 24%. Kết quả tùy máy, nên **chưa kết luận** được code làm nhanh hay chậm đi.
 
 Trừ kho nguyên tử **không làm nhanh hơn**. [Lượt 22/12](../performance/results/20261222T155016Z_db_timeouts_load/REPORT.md) đo được
 37,8–40,1 đơn/giây ở 100 user bằng kịch bản `db_timeouts`; bản trước và sau của chính lượt đó gần như bằng nhau
