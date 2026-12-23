@@ -119,6 +119,9 @@ app:
     # Header in which the proxy puts the client's address. Set it only when every request comes through a proxy that
     # overwrites it (docker/nginx.conf: X-Real-IP); empty = the address of the connection.
     client-ip-header: ${AUTH_CLIENT_IP_HEADER:}
+  flash-sale:
+    # The public list may be this old. Cart and checkout always read the database.
+    list-ttl: ${FLASH_SALE_LIST_TTL:5s}
   # Cloudflare Turnstile on login and registration. Off while both keys are empty.
   turnstile:
     site-key: ${TURNSTILE_SITE_KEY:}
