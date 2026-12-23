@@ -21,6 +21,8 @@ x-api-common: &api-common
     REDIS_HOST: redis
     REDIS_PORT: 6379
     AUTH_CLIENT_IP_HEADER: X-Real-IP
+    # How often stock, totals and Flash Sale units are compared with their records.
+    DATA_CHECK_INTERVAL: ${DATA_CHECK_INTERVAL:-PT5M}
     TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
     TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}

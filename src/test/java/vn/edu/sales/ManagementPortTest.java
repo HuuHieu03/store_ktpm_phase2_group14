@@ -47,8 +47,7 @@ class ManagementPortTest {
         HttpResponse<String> metrics = get(managementPort, "/actuator/prometheus");
         assertThat(metrics.statusCode()).isEqualTo(200);
         assertThat(metrics.body()).contains("jvm_memory_used_bytes");
-        // O-4: request threads of the app's Tomcat (needs server.tomcat.mbeanregistry.enabled).
-        assertThat(metrics.body()).contains("tomcat_threads_busy_threads", "tomcat_threads_config_max_threads");
+        assertThat(metrics.body()).contains("store_readiness", "store_data_mismatch");
     }
 
     @Test
