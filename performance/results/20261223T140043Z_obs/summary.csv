@@ -1,0 +1,5 @@
+phase,users,duration_seconds,requests,failures,failure_percent,rps,p50_ms,p95_ms,p99_ms,exit_code
+obs_off_1,200,90,8551,0,0.0,95.68,4.0,120.0,180.0,0
+obs_on_1,200,90,8495,0,0.0,95.02,4.0,120.0,190.0,0
+obs_off_2,200,90,8533,0,0.0,95.38,4.0,120.0,190.0,0
+obs_on_2,200,90,8478,0,0.0,94.84,4.0,120.0,190.0,0

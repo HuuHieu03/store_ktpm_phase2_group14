@@ -114,12 +114,12 @@ request/giây: 60% danh sách, 15% chi tiết, 10% đăng nhập, 10% đơn củ
 
 | Mã | Tình huống | Hệ thống phải | Nguồn | Hiện trạng |
 |---|---|---|---|---|
-| NFR-12 | Tải chuẩn | p95: xem sản phẩm và đơn của tôi ≤ 100 ms | Sheet, S2 | Đạt 10/12: 8 và 15 ms |
-| NFR-13 | Tải chuẩn | p95: đặt hàng ≤ 200 ms, đăng nhập ≤ 500 ms | Đề xuất | Đạt 10/12: 47 và 240 ms |
-| NFR-14 | Tăng dần số user | Đạt NFR-07, 12, 13 tới ít nhất 300 user | Sheet | 400 user (10/12, 1 backend) |
-| NFR-15 | 100 người cùng mua một SKU | ≥ 45 đơn/giây, mục tiêu 60 | Sheet, S5 | **Chưa đạt**: 37,8–40,1 (22/12). 22/11 là 46,9 |
-| NFR-16 | Vượt sức chứa rồi giảm về 300 user | Không sập, trở lại như trước mà không cần khởi động lại | Đề xuất | Chưa đo trên Kaggle |
-| NFR-17 | Tải chuẩn trong 30 phút | Độ trễ và bộ nhớ không tăng dần | Sheet | Chưa đo |
+| NFR-12 | Tải chuẩn | p95: xem sản phẩm và đơn của tôi ≤ 100 ms | Sheet, S2 | Đạt 23/12: 6–20 và 13–33 ms |
+| NFR-13 | Tải chuẩn | p95: đặt hàng ≤ 200 ms, đăng nhập ≤ 500 ms | Đề xuất | Đạt 23/12 khi backend đã chạy nóng: 45–110 và 150–440 ms. Ngay sau khởi động, đăng nhập tới 690 ms |
+| NFR-14 | Tăng dần số user | Đạt NFR-07, 12, 13 tới ít nhất 300 user | Sheet | Đạt 23/12: 300 user, 1 backend. Từ 400 thì đăng nhập vượt 500 ms |
+| NFR-15 | 100 người cùng mua một SKU | ≥ 45 đơn/giây, mục tiêu 60 | Sheet, S5 | **Chưa đạt**: 35,3 (23/12). Phụ thuộc nhiều vào ổ đĩa của máy đo |
+| NFR-16 | Vượt sức chứa rồi giảm về 300 user | Không sập, trở lại như trước mà không cần khởi động lại | Đề xuất | Đạt 23/12: tới 1000 user rồi về 300, hết lỗi |
+| NFR-17 | Tải chuẩn trong 30 phút | Độ trễ và bộ nhớ không tăng dần | Sheet | Đạt 23/12: p95 90–97 ms, backend giữ 657 MB |
 
 ### Bảo mật
 
@@ -137,7 +137,7 @@ request/giây: 60% danh sách, 15% chi tiết, 10% đăng nhập, 10% đơn củ
 | Mã | Tình huống | Hệ thống phải | Nguồn | Hiện trạng |
 |---|---|---|---|---|
 | NFR-22 | Một thành phần hỏng | Cảnh báo bật ≤ 30 giây; dò được request lỗi bằng mã tra cứu | Đề xuất (OBS-01) | Đạt 22/12: chậm nhất 14,3 giây |
-| NFR-23 | Bật giám sát | Tốn thêm không quá 5 điểm % CPU | Đề xuất (OBS-01) | **Chưa đạt**: 12–32 điểm % |
+| NFR-23 | Bật giám sát | Tốn thêm không quá 5 điểm % CPU | Đề xuất (OBS-01) | **Chưa đạt**: 6,9–7,5 điểm % (23/12; trước khi rút gọn 12–32) |
 | NFR-24 | Sửa code | 4 luật kiến trúc và toàn bộ test xanh mới được vào `main` | Sheet | Đạt |
 
 ## 4. Chỉ số đánh giá
@@ -151,12 +151,12 @@ Mã M1–M6 giữ như trước. Thay đổi so với bản trước:
 
 | Thuộc tính | Mã | Chỉ số | Ngưỡng | Đo gần nhất | Kiểm yêu cầu |
 |---|---|---|---|---|---|
-| Đúng dữ liệu | **M5** | Số sai lệch: bán vượt tồn, đơn trùng, 4 phép đối soát ở mục 5.3 | 0 | 0 bán vượt, 0 đơn trùng (22/11, 08/12); đối soát chưa đưa vào hệ thống | NFR-01 đến 05 |
-| Sẵn sàng | **M1** | Availability: % request không lỗi 5xx, không timeout | ≥ 99% ở tải chuẩn, kể cả khi tắt một backend | 100% ở 300 user; 100% khi tắt một backend | NFR-07, 08 |
+| Đúng dữ liệu | **M5** | Số sai lệch: bán vượt tồn, đơn trùng, 4 phép đối soát ở mục 5.3 | 0 | 0 bán vượt, 0 đơn trùng, 0 kho lệch (23/12) | NFR-01 đến 05 |
+| Sẵn sàng | **M1** | Availability: % request không lỗi 5xx, không timeout | ≥ 99% ở tải chuẩn, kể cả khi tắt một backend | 100% ở 300 user trong 30 phút; 100% khi tắt một backend (23/12) | NFR-07, 08 |
 | Sẵn sàng | **M6** | Thời gian phát hiện và phục hồi; số đơn mất khi mất database | ≤ 30 giây; ≤ 30 giây; ghi lại, không hứa bằng 0 | Mục 4.1 | NFR-07 đến 11, 22 |
-| Hiệu năng | **M2** | p95 theo nhóm API ở tải chuẩn | Xem ≤ 100 ms, đặt hàng ≤ 200, đăng nhập ≤ 500 | 8 và 15; 47; 240 ms | NFR-12, 13 |
-| Hiệu năng | **M3** | Sức chứa: số user lớn nhất còn đạt M1 và M2 | ≥ 300 | 400 (1 backend) | NFR-14, 16 |
-| Hiệu năng | **M4** | Đơn/giây trên một SKU nóng | ≥ 45 | 37,8–40,1: **chưa đạt** | NFR-15 |
+| Hiệu năng | **M2** | p95 theo nhóm API ở tải chuẩn | Xem ≤ 100 ms, đặt hàng ≤ 200, đăng nhập ≤ 500 | 6–20 và 13–33; 45–110; 150–440 ms (23/12) | NFR-12, 13 |
+| Hiệu năng | **M3** | Sức chứa: số user lớn nhất còn đạt M1 và M2 | ≥ 300 | 300 (1 backend, 23/12) | NFR-14, 16 |
+| Hiệu năng | **M4** | Đơn/giây trên một SKU nóng | ≥ 45 | 35,3: **chưa đạt** (23/12) | NFR-15 |
 | Bảo mật | **M7** | Số bài kiểm AUTH, RATE, REDIS-04, REDIS-05 không đạt | 0, trừ hai bài đã chấp nhận | 2 trên 12: REDIS-04 và REDIS-05 (chấp nhận 23/12) | NFR-18 đến 20 |
 
 Quan sát được không có chỉ số riêng vì "phát hiện" trong M6 đã đo nó. Dễ sửa là điều kiện của CI, không phải số để theo dõi.
@@ -178,10 +178,10 @@ NFR-06 và NFR-21 kiểm bằng một bài kiểm đạt hoặc không; NFR-17 v
 | MySQL dừng rồi bật lại | 9,4 s | Chưa đo | Sẵn sàng lại sau tối đa 2,8 s kể từ khi MySQL chạy | 22/12 |
 | Mất hẳn MySQL chính, chuyển sang replica (làm tay) | Chưa đo | 75,5 s (15/12: 26 s) | 75,5 s: 15,6 s đưa replica lên làm bản chính, còn lại là khởi động lại API | 23/12 |
 | Redis dừng | 9,2 s | 0 s, nhưng đăng xuất có thể không có hiệu lực | Circuit breaker đóng lại sau khoảng 15 s | Cảnh báo 22/12, còn lại 22/12 trên máy cá nhân |
-| Quá tải, rồi hạ về 300 user | – | – | Chưa đo (`recover_300`, LOAD-05) | – |
+| Quá tải tới 1000 user, rồi hạ về 300 | – | Chỉ đăng nhập bị từ chối | Hết lỗi trong 90 giây đo ngay sau đó, không khởi động lại | 23/12, Kaggle |
 
-Số 23/12 đo trên bản đã gộp, Docker chỉ có 3 GB RAM và backend khởi động mất khoảng 43 giây. Cần biết đó là do code hay do máy
-trước khi kết luận: kịch bản `milestones` đo thời gian khởi động của từng mốc.
+Số 23/12 đo trên bản đã gộp, Docker chỉ có 3 GB RAM và backend khởi động mất khoảng 43 giây.
+Trên Kaggle, bản cuối khởi động trong 19–23 giây, lâu hơn baseline 3–5 giây. Phần lớn chênh lệch với 43 giây là do máy.
 
 ### 4.2 Uptime và những chỉ số tương tự: lấy cái nào
 
@@ -281,11 +281,9 @@ MySQL với nhiều dữ liệu; nếu chậm thì chỉ quét đơn trong 24 gi
 
 | Yêu cầu | Tình trạng | Đề xuất |
 |---|---|---|
-| NFR-15 thông lượng một SKU | 37,8–40,1 so với 45 | Đo lại ở lượt cuối. Vẫn dưới 45 thì hạ ngưỡng và ghi rõ là cái giá của "đúng dữ liệu", không sửa luồng đặt hàng lúc sắp nộp |
-| NFR-23 chi phí giám sát | 12–32 điểm % so với 5 | B2 |
+| NFR-15 thông lượng một SKU | 35,3 so với 45 (23/12) | Vẫn dưới 45 thì hạ ngưỡng và ghi rõ là cái giá của "đúng dữ liệu", không sửa luồng đặt hàng lúc sắp nộp |
+| NFR-23 chi phí giám sát | 6,9–7,5 điểm % so với 5 (23/12) | Chấp nhận: khoảng 4% CPU của backend, p95 không đổi |
 | NFR-20 token khi Redis chết | REDIS-04, REDIS-05 | Đã chấp nhận 23/12, ghi vào hạn chế |
-| M5 khi vận hành | Không có số đo | Gộp vào B2 |
-| NFR-16, NFR-17 | Chưa đo | `stress_1000`, `soak` |
 | Độ trễ của tìm kiếm, giỏ hàng, danh sách Flash Sale | **Kịch bản tải không gọi các API này**, nên M2 chưa nói gì về chúng | Nêu trong báo cáo. Không đổi tỉ lệ tải của `stress`, nếu không sẽ hết so sánh được với baseline |
 | Container chạy quyền root, không giới hạn bộ nhớ (INFRA-02 trong sheet) | Chưa làm | Bước 6 của [kế hoạch](ke-hoach.md) |
 | Danh sách đơn vẫn trả đủ món và địa chỉ (PERF-02.5 trong sheet) | Chưa làm | Bỏ khỏi phạm vi: NFR-12 đã đạt mà không cần |

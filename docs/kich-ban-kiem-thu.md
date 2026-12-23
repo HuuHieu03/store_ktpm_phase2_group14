@@ -122,11 +122,11 @@ Ngưỡng lấy từ sheet tiến độ, nhóm cần chốt lại. Phải đo tr
 
 | Mã | Kịch bản | Ngưỡng | Kết quả |
 |---|---|---|---|
-| LOAD-01 | `stress`, 5 đến 500 user | p95 xem sản phẩm và `/orders/me` không quá 100 ms ở 300 user | Chưa chạy trên bản gộp |
-| LOAD-02 | `hotspot`, 10 đến 200 user | Không bán vượt tồn, ít nhất 45 đơn/s | Chưa chạy trên bản gộp |
-| LOAD-03 | `retry`, 50 user | Không có đơn trùng | Chưa chạy trên bản gộp |
-| LOAD-04 | `soak`, 300 user trong 30 phút | Không lỗi, bộ nhớ và độ trễ không tăng dần | Chưa chạy |
-| LOAD-05 | `stress_1000`: 300 đến 1000 user, rồi về lại 300 | Tìm mức user cao nhất còn đạt; `recover_300` có p95 tương đương `stress_300`, không phải khởi động lại | Chưa chạy trên Kaggle. Thử trên máy cá nhân (H2, 1 backend, 45 giây): 1000 user có availability 94,4%, lỗi chỉ ở đăng nhập (56% trả 503); về lại 300 user thì hết lỗi |
+| LOAD-01 | `stress`, 5 đến 500 user | p95 xem sản phẩm và `/orders/me` không quá 100 ms ở 300 user | Đạt 23/12: xem 20 ms, `/orders/me` 33 ms ở 300 user |
+| LOAD-02 | `hotspot`, 10 đến 200 user | Không bán vượt tồn, ít nhất 45 đơn/s | Kho đúng, **chưa đạt** 45 đơn/s: 35,3 với 100 user (23/12) |
+| LOAD-03 | `retry`, 50 user | Không có đơn trùng | Đạt 23/12: 0 đơn trùng trên 3.161 lần mua |
+| LOAD-04 | `soak`, 300 user trong 30 phút | Không lỗi, bộ nhớ và độ trễ không tăng dần | Đạt 23/12: 267.287 request, 0 lỗi, bộ nhớ 657 MB |
+| LOAD-05 | `stress_1000`: 300 đến 1000 user, rồi về lại 300 | Tìm mức user cao nhất còn đạt; `recover_300` có p95 tương đương `stress_300`, không phải khởi động lại | Đạt 23/12: 300 user không lỗi (đăng nhập 690 ms khi vừa khởi động, 270 ms khi đã chạy nóng); 1000 user 94,67% thành công, lỗi chỉ ở đăng nhập; `recover_300` hết lỗi, nhanh hơn `stress_300` |
 
 ## 9. Điều kiện để chốt bản nộp
 
