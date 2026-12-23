@@ -129,6 +129,8 @@ request/giây: 60% danh sách, 15% chi tiết, 10% đăng nhập, 10% đơn củ
 | NFR-19 | Dò mật khẩu từ một IP, kể cả giả header | 429 sau 20 lần/phút, tính chung hai backend | Sheet | Đạt |
 | NFR-20 | Đăng xuất hoặc đổi mật khẩu | Token cũ bị từ chối ngay trên mọi backend | Sheet | Đạt, **trừ khi Redis đang chết** |
 | NFR-21 | Chạy bản triển khai mà quên đặt khóa bí mật | Không khởi động | Sheet | Đạt với Compose và profile `mysql` |
+| NFR-25 | Bot gọi thẳng API đăng nhập hoặc đăng ký, từ nhiều IP | 403 khi thiếu mã xác minh người thật; mất Cloudflare thì vẫn đăng nhập được | Đề xuất (bước 7) | Đạt 23/12 ở đăng nhập với khóa thật; đăng ký và lúc mất Cloudflare mới kiểm bằng test. Tắt mặc định |
+| NFR-26 | Quét cổng máy chủ | Chỉ thấy cổng web; các thành phần khác không vào được từ ngoài Docker | Đề xuất (bước 5) | Đạt 23/12, kiểm trong CI |
 
 ### Quan sát được và dễ sửa
 
@@ -155,7 +157,7 @@ Mã M1–M6 giữ như trước. Thay đổi so với bản trước:
 | Hiệu năng | **M2** | p95 theo nhóm API ở tải chuẩn | Xem ≤ 100 ms, đặt hàng ≤ 200, đăng nhập ≤ 500 | 8 và 15; 47; 240 ms | NFR-12, 13 |
 | Hiệu năng | **M3** | Sức chứa: số user lớn nhất còn đạt M1 và M2 | ≥ 300 | 400 (1 backend) | NFR-14, 16 |
 | Hiệu năng | **M4** | Đơn/giây trên một SKU nóng | ≥ 45 | 37,8–40,1: **chưa đạt** | NFR-15 |
-| Bảo mật | **M7** | Số bài kiểm AUTH, RATE, REDIS-04, REDIS-05 không đạt | 0 | 2 trên 11: REDIS-04 và REDIS-05 | NFR-18 đến 20 |
+| Bảo mật | **M7** | Số bài kiểm AUTH, RATE, REDIS-04, REDIS-05 không đạt | 0 | 2 trên 12: REDIS-04 và REDIS-05 | NFR-18 đến 20 |
 
 Quan sát được không có chỉ số riêng vì "phát hiện" trong M6 đã đo nó. Dễ sửa là điều kiện của CI, không phải số để theo dõi.
 NFR-06 và NFR-21 kiểm bằng một bài kiểm đạt hoặc không; NFR-17 và NFR-23 đo một lần ở lượt cuối.

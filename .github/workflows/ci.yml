@@ -104,6 +104,10 @@ jobs:
         run: python3 scripts/verify_mysql.py --base-url "http://127.0.0.1:$API_HOST_PORT" --exercise-cart-put-concurrently --rounds 50
       - name: Verify the single open port, web page, headers and client address
         run: python3 scripts/verify_edge.py --base-url "http://127.0.0.1:$API_HOST_PORT"
+      - name: Verify that the Cloudflare Tunnel entry tells visitors apart
+        run: |
+          docker compose --project-name "$COMPOSE_PROJECT_NAME" -f compose.yaml -f compose.cloudflare.yaml up -d --no-deps --wait nginx
+          python3 scripts/verify_edge.py --tunnel
       - name: Show service logs on failure
         if: failure()
         run: |

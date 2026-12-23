@@ -8,5 +8,6 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY docker/nginx/ /etc/nginx/snippets/
+COPY docker/nginx/*.conf /etc/nginx/snippets/
+COPY docker/nginx/*.template /etc/nginx/templates/
 COPY --from=build /web/dist /usr/share/nginx/html

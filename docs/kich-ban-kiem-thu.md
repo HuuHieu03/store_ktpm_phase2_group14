@@ -37,6 +37,7 @@ Trên Windows với Node 20, `npm test` báo không tìm thấy file vì `*.test
 | AUTH-06 | Đổi mật khẩu ở node 1, dùng token cũ ở node 2 | 401 | Đạt |
 | RATE-01 | 25 lần đăng nhập sai từ một IP, chia đều 2 node | 20 lần đầu qua, 5 lần sau 429 | Đạt |
 | RATE-02 | 40 lần đăng nhập sai, mỗi lần đổi giá trị đầu của `X-Forwarded-For` | Vẫn bị 429 | Đạt 23/12 (jar, H2): 20 lần 401, 20 lần 429. Trước đó: 0 lần 429 |
+| RATE-04 | 24 lần đăng nhập sai qua `/api/auth/logi%6e` | Bị 429 như `/login` | Trước khi sửa 23/12: 24 lần 401, 0 lần 429. Đạt 23/12 (jar, H2) sau khi sửa |
 | RATE-03 | 30 lần gọi đổi mật khẩu với mật khẩu hiện tại sai | Bị 429 | Đạt 23/12 (jar, H2): 20 lần 401, 10 lần 429. Trước đó: toàn 401 |
 
 RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_forwarded_for` nối IP thật vào sau giá trị client gửi).

@@ -427,3 +427,5 @@ del { color: var(--muted); font-size: 13px; font-weight: 400 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
 }
+
+.human-check { min-height: 65px; }

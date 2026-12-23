@@ -40,6 +40,18 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 
 **Đã xong trước đó:** A1 (mất MySQL thì báo lỗi nhanh, PR #24) và kịch bản `stress_1000` (PR #25).
 
+**Tiến độ (23/12):**
+
+| Bước | Tình trạng |
+|---|---|
+| 1 | Xong, PR #26 |
+| 2 | Chờ nhóm. Tạm làm theo cột "Đề xuất" ở mục 5 |
+| 3, 4 | Xong, PR #27 |
+| 5, 6 | Xong, PR #28 |
+| 7 | Xong, PR #29. Đã thử đăng nhập với khóa thật; form đăng ký với khóa thật chưa thử |
+| 8 | Xong cấu hình. Còn chạy với đường hầm thật (CF-01, 02, 04, 05) |
+| 9–12 | Chưa làm |
+
 **Phụ thuộc:** 1 trước tất cả. 3 trước 4 (cùng file). 5 trước 6, 7, 8. 9a, 9b, 9c độc lập, làm song song với giai đoạn 1–3 được.
 9b nên xong trước 11 vì giám sát đang tốn thêm 12–32 điểm % CPU.
 
@@ -131,7 +143,8 @@ sequenceDiagram
 - Kiểm ở server là bắt buộc. Chỉ gắn widget lên web thì bot gọi thẳng API là qua.
 - Đối chiếu cả `action` (đăng nhập hay đăng ký) và `hostname`, không chỉ `success`. Từ chối mã dài hơn 2048 ký tự mà không cần hỏi Cloudflare.
 - Chờ Cloudflare tối đa 2 giây, và không giữ kết nối database trong lúc chờ.
-- Biến môi trường: `TURNSTILE_SECRET_KEY` (trống là tắt), `TURNSTILE_HOSTNAMES`, và `TURNSTILE_SITE_KEY` cho web. Chỉ có một trong hai khóa
+- So đường dẫn **đã giải mã**: `/api/auth/logi%6e` cũng là API đăng nhập. Giới hạn đăng nhập từng bị né bằng cách này, sửa cùng bước.
+- Biến môi trường: `TURNSTILE_SECRET_KEY` (trống là tắt), `TURNSTILE_HOSTNAMES`, và `TURNSTILE_SITE_KEY` cho web (đọc lúc chạy, không cần build lại). Chỉ có một trong hai khóa
   thì không khởi động.
 
 **Khi không gọi được Cloudflare** (đề xuất, xem mục 5):

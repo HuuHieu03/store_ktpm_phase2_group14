@@ -119,6 +119,13 @@ app:
     # Header in which the proxy puts the client's address. Set it only when every request comes through a proxy that
     # overwrites it (docker/nginx.conf: X-Real-IP); empty = the address of the connection.
     client-ip-header: ${AUTH_CLIENT_IP_HEADER:}
+  # Cloudflare Turnstile on login and registration. Off while both keys are empty.
+  turnstile:
+    site-key: ${TURNSTILE_SITE_KEY:}
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+    # Host names of our own page, separated by commas.
+    hostnames: ${TURNSTILE_HOSTNAMES:}
+    timeout: ${TURNSTILE_TIMEOUT:2s}
   redis:
     enabled: ${REDIS_ENABLED:false}
     circuit-breaker:

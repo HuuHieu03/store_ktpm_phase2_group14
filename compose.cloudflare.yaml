@@ -1,0 +1,34 @@
+# Lets the Internet in through Cloudflare, with HTTPS and without opening a port: cloudflared connects outwards.
+#
+# With a domain on Cloudflare (dashboard: create a tunnel, public hostname -> http://nginx:8088, token into .env):
+#   docker compose -f compose.yaml -f compose.cloudflare.yaml --profile tunnel up --build -d --wait
+# Without a domain, a random address for a short demo (no account; at most 200 requests at once, no uptime promise):
+#   docker compose -f compose.yaml -f compose.cloudflare.yaml --profile quick up --build -d --wait
+#   docker compose -f compose.yaml -f compose.cloudflare.yaml logs quick-tunnel | grep trycloudflare.com
+#
+# Do not run load tests through it. http://127.0.0.1:18081 keeps working as before.
+services:
+  nginx:
+    volumes:
+      - ./docker/nginx/tunnel.conf:/etc/nginx/conf.d/tunnel.conf:ro
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunnel]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    mem_limit: 128m
+    restart: unless-stopped
+    depends_on:
+      nginx:
+        condition: service_started
+
+  quick-tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [quick]
+    command: tunnel --no-autoupdate --url http://nginx:8088
+    mem_limit: 128m
+    depends_on:
+      nginx:
+        condition: service_started

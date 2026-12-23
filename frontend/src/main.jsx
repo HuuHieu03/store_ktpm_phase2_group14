@@ -17,6 +17,7 @@ import { useSales } from './FlashSale'
 import { priceProduct, remaining } from './flash'
 import { SaleAdmin, SaleForm } from './SaleAdmin'
 import { Orders, OrderDetail } from './Orders'
+import { useHumanCheck } from './HumanCheck'
 
 function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem('store-token'))
@@ -89,10 +90,10 @@ function App() {
     catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
-  function authenticate(event) {
+  function authenticate(event, human) {
     const body = fields(event)
     run(async () => {
-      const auth = await api('/auth/' + modal.type, { method: 'POST', body })
+      const auth = await api('/auth/' + modal.type, { method: 'POST', body, human })
       sessionStorage.setItem('store-token', auth.accessToken)
       setToken(auth.accessToken)
       const destination = auth.role === 'CUSTOMER' ? modal.item : null
@@ -153,14 +154,16 @@ function App() {
 function Auth({ type, item, open, authenticate, errorBox, ...ctx }) {
   const register = type === 'register'
   const title = register ? 'Tạo tài khoản' : 'Đăng nhập'
+  const human = useHumanCheck(type, ctx.busy)
   return <Modal {...ctx} title={title}>
-    <form onSubmit={authenticate}>
+    <form onSubmit={event => authenticate(event, human.token)}>
       {register && <label>Họ tên<input name="fullName" required autoComplete="name" maxLength="120"/></label>}
       <label>Email<input type="email" name="email" required autoComplete="email" maxLength="190"/></label>
       <label>Mật khẩu<input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'}
         required minLength="8" maxLength="72" placeholder="Tối thiểu 8 ký tự"/></label>
+      {human.view}
       {errorBox}
-      <button disabled={ctx.busy} className="primary">{title}</button>
+      <button disabled={ctx.busy || human.wait} className="primary">{title}</button>
     </form>
     <button className="link" disabled={ctx.busy} onClick={() => open(register ? 'login' : 'register', item)}>
       {register ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Đăng ký'}

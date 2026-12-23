@@ -120,6 +120,11 @@
         "operationId": "register",
         "summary": "Đăng ký CUSTOMER",
         "description": "Quyền: PUBLIC. Role luôn là CUSTOMER. Email trùng trả 409.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TurnstileToken"
+          }
+        ],
         "security": [],
         "x-roles": [],
         "responses": {
@@ -139,8 +144,14 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "403": {
+            "$ref": "#/components/responses/HumanCheckFailed"
+          },
           "500": {
             "$ref": "#/components/responses/DatabaseError"
+          },
+          "503": {
+            "$ref": "#/components/responses/HumanCheckUnavailable"
           }
         },
         "requestBody": {
@@ -168,6 +179,11 @@
         "operationId": "login",
         "summary": "Đăng nhập nhận JWT",
         "description": "Quyền: PUBLIC. Ví dụ là ADMIN seed H2 local. Docker dùng tài khoản bootstrap riêng. Tài khoản bị khóa hoặc sai thông tin trả 401.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TurnstileToken"
+          }
+        ],
         "security": [],
         "x-roles": [],
         "responses": {
@@ -186,6 +202,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/HumanCheckFailed"
           },
           "500": {
             "$ref": "#/components/responses/DatabaseError"
@@ -2082,6 +2101,16 @@
       }
     },
     "parameters": {
+      "TurnstileToken": {
+        "name": "X-Turnstile-Token",
+        "in": "header",
+        "required": false,
+        "description": "Mã của widget Cloudflare Turnstile trên form này, dùng một lần. Bắt buộc khi server bật Turnstile.",
+        "schema": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      },
       "Page": {
         "name": "page",
         "in": "query",
@@ -3293,6 +3322,44 @@
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/X-Request-Id"
+          }
+        }
+      },
+      "HumanCheckFailed": {
+        "description": "Thiếu, sai hoặc đã dùng mã Turnstile (403). Chỉ có khi server bật Turnstile.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "timestamp": "2026-10-27T03:30:00Z",
+              "status": 403,
+              "code": "HUMAN_CHECK_FAILED",
+              "message": "Thiếu, sai hoặc đã dùng mã Turnstile (403). Chỉ có khi server bật Turnstile.",
+              "path": "/api/auth/register",
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
+            }
+          }
+        }
+      },
+      "HumanCheckUnavailable": {
+        "description": "Không hỏi được Cloudflare nên tạm dừng đăng ký (503). Chỉ có khi server bật Turnstile.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "example": {
+              "timestamp": "2026-10-27T03:30:00Z",
+              "status": 503,
+              "code": "HUMAN_CHECK_UNAVAILABLE",
+              "message": "Không hỏi được Cloudflare nên tạm dừng đăng ký (503). Chỉ có khi server bật Turnstile.",
+              "path": "/api/auth/register",
+              "fields": null,
+              "requestId": "e6807533e7c40fd74479cceeb00d2f17"
+            }
           }
         }
       },

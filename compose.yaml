@@ -21,6 +21,9 @@ x-api-common: &api-common
     REDIS_HOST: redis
     REDIS_PORT: 6379
     AUTH_CLIENT_IP_HEADER: X-Real-IP
+    TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+    TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+    TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     ORDER_MAX_PENDING: ${ORDER_MAX_PENDING:-10}
     FLASH_SALE_MAX_PER_CUSTOMER: ${FLASH_SALE_MAX_PER_CUSTOMER:-5}
     ORDER_EXPIRY_ENABLED: ${ORDER_EXPIRY_ENABLED:-true}
@@ -87,6 +90,9 @@ services:
       context: .
       dockerfile: docker/web.Dockerfile
     mem_limit: 128m
+    environment:
+      # Given to the page as /config.json, so changing the key needs no new build.
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     # The only port open to the machine: web page and API. compose.dev.yaml also opens MySQL and Redis.
     ports:
       - "127.0.0.1:${API_HOST_PORT:-18081}:80"
