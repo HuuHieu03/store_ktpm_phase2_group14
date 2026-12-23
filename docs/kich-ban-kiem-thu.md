@@ -93,8 +93,8 @@ RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_f
 | REDIS-01 | Tắt Redis, đọc sản phẩm | 200, đọc từ DB | Đạt, chậm nhất 0,6 s |
 | REDIS-02 | Xem circuit breaker khi Redis tắt | `OPEN` ở cả 2 node | Đạt |
 | REDIS-03 | Đăng nhập và đặt hàng khi Redis tắt | Vẫn chạy | Đạt |
-| REDIS-04 | Đăng xuất khi Redis tắt, dùng lại token | 401, hoặc báo đăng xuất chưa xong | **Lỗ hổng**: trả 204 nhưng token vẫn dùng được |
-| REDIS-05 | Như REDIS-04, đợi Redis sống lại rồi dùng token | 401 | **Lỗ hổng**: vẫn 200 |
+| REDIS-04 | Đăng xuất khi Redis tắt, dùng lại token | 401, hoặc báo đăng xuất chưa xong | **Lỗ hổng, đã chấp nhận 23/12**: trả 204 nhưng token vẫn dùng được, tối đa 15 phút |
+| REDIS-05 | Như REDIS-04, đợi Redis sống lại rồi dùng token | 401 | **Lỗ hổng, đã chấp nhận 23/12**: vẫn 200 tới khi token hết hạn |
 | REDIS-06 | Sửa giá khi Redis tắt, bật lại Redis, đọc giá | Giá mới | **Lỗ hổng**: còn giá cũ tới khi cache hết hạn (30 s) |
 | REDIS-07 | Bật lại Redis, đợi 15 s | Circuit breaker về `CLOSED` | Đạt |
 | DB-01 | Tắt database, gọi `/api/health` | Báo không sẵn sàng | **Lỗ hổng** ở `986376f`: vẫn 200 `UP`. Từ PR #21 dùng `/actuator/health/readiness`: trả 503 sau tối đa 4,4 s |

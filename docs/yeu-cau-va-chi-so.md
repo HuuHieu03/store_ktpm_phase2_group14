@@ -78,7 +78,7 @@ Xếp hạng dựa trên đặc điểm của hệ thống, không phải theo d
 | Sẵn sàng và bảo mật | Redis chết thì vẫn cho dùng token | Token đã đăng xuất có thể dùng tiếp tới khi hết hạn (tối đa 15 phút) |
 | Hiệu năng mua hàng và đăng nhập | Quá tải thì từ chối đăng nhập trước (503) | Khách mới khó vào lúc cao điểm |
 
-Dòng thứ ba đúng theo thứ hạng nhưng để lại một lỗ hổng bảo mật: nhóm cần chấp nhận rõ ràng, hoặc làm việc B3 trong
+Dòng thứ ba đúng theo thứ hạng nhưng để lại một lỗ hổng bảo mật: chấp nhận tạm từ 23/12, xem câu 2 mục 5 của
 [kế hoạch](ke-hoach.md).
 
 **Không đặt mục tiêu trong Phase 2:** tự động chuyển database, nhiều cửa hàng, thanh toán online, mở rộng vượt 1000 user,
@@ -157,7 +157,7 @@ Mã M1–M6 giữ như trước. Thay đổi so với bản trước:
 | Hiệu năng | **M2** | p95 theo nhóm API ở tải chuẩn | Xem ≤ 100 ms, đặt hàng ≤ 200, đăng nhập ≤ 500 | 8 và 15; 47; 240 ms | NFR-12, 13 |
 | Hiệu năng | **M3** | Sức chứa: số user lớn nhất còn đạt M1 và M2 | ≥ 300 | 400 (1 backend) | NFR-14, 16 |
 | Hiệu năng | **M4** | Đơn/giây trên một SKU nóng | ≥ 45 | 37,8–40,1: **chưa đạt** | NFR-15 |
-| Bảo mật | **M7** | Số bài kiểm AUTH, RATE, REDIS-04, REDIS-05 không đạt | 0 | 2 trên 12: REDIS-04 và REDIS-05 | NFR-18 đến 20 |
+| Bảo mật | **M7** | Số bài kiểm AUTH, RATE, REDIS-04, REDIS-05 không đạt | 0, trừ hai bài đã chấp nhận | 2 trên 12: REDIS-04 và REDIS-05 (chấp nhận 23/12) | NFR-18 đến 20 |
 
 Quan sát được không có chỉ số riêng vì "phát hiện" trong M6 đã đo nó. Dễ sửa là điều kiện của CI, không phải số để theo dõi.
 NFR-06 và NFR-21 kiểm bằng một bài kiểm đạt hoặc không; NFR-17 và NFR-23 đo một lần ở lượt cuối.
@@ -282,7 +282,7 @@ MySQL với nhiều dữ liệu; nếu chậm thì chỉ quét đơn trong 24 gi
 |---|---|---|
 | NFR-15 thông lượng một SKU | 37,8–40,1 so với 45 | Đo lại ở lượt cuối. Vẫn dưới 45 thì hạ ngưỡng và ghi rõ là cái giá của "đúng dữ liệu", không sửa luồng đặt hàng lúc sắp nộp |
 | NFR-23 chi phí giám sát | 12–32 điểm % so với 5 | B2 |
-| NFR-20 token khi Redis chết | REDIS-04, REDIS-05 | B3, hoặc chấp nhận và ghi vào hạn chế |
+| NFR-20 token khi Redis chết | REDIS-04, REDIS-05 | Đã chấp nhận 23/12, ghi vào hạn chế |
 | M5 khi vận hành | Không có số đo | Gộp vào B2 |
 | NFR-16, NFR-17 | Chưa đo | `stress_1000`, `soak` |
 | Độ trễ của tìm kiếm, giỏ hàng, danh sách Flash Sale | **Kịch bản tải không gọi các API này**, nên M2 chưa nói gì về chúng | Nêu trong báo cáo. Không đổi tỉ lệ tải của `stress`, nếu không sẽ hết so sánh được với baseline |
@@ -301,5 +301,5 @@ MySQL với nhiều dữ liệu; nếu chậm thì chỉ quét đơn trong 24 gi
 ### 6.3 Nhóm cần quyết định
 
 1. ~~Chốt ngưỡng ghi "Đề xuất": NFR-07, 09, 10, 13, 16, 22, 23.~~ Đã chốt 23/12.
-2. Khi Redis chết: ưu tiên sẵn sàng như hiện nay, hay làm B3.
+2. ~~Khi Redis chết: ưu tiên sẵn sàng như hiện nay, hay làm B3.~~ Chốt 23/12: tạm giữ như hiện nay, ghi vào hạn chế.
 3. NFR-15: giữ 45 đơn/giây hay hạ theo lần đo cuối.
