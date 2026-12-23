@@ -84,19 +84,20 @@ Lỗi có từ trước, cả ở `main`. Đã sửa bằng cách so đường d
 | Chỉ đặt một trong hai khóa | Backend không khởi động |
 | Trình duyệt: sai mật khẩu, widget cấp mã mới, đăng nhập lại | Thành công, không lỗi CSP |
 | Compose ở máy với khóa Turnstile thật | Thiếu mã, mã bịa và `logi%6e` đều 403; Cloudflare chấp nhận secret key; widget hiện đúng |
+| Hiếu tự tích ô xác minh ở form đăng nhập, khóa thật | Qua: `store_human_check_total{result="passed"}` = 1, sau đó 401 vì tài khoản không tồn tại |
 
-**Chưa kiểm:** một người thật đi qua hết bước xác minh với khóa thật; đường hầm Cloudflare thật (CF-01, CF-02, CF-04, CF-05); `verify_db_timeouts.py`, replica và giám sát sau khi đổi
+**Chưa kiểm:** form đăng ký với khóa thật; đường hầm Cloudflare thật (CF-01, CF-02, CF-04, CF-05); `verify_db_timeouts.py`, replica và giám sát sau khi đổi
 Compose; ảnh hưởng tới hiệu năng.
 
 ## 6. Khó khăn
 
 - [x] Khóa thử của Cloudflare không trả `action` và trả `hostname` là `example.com`: khi gặp khóa thử thì bỏ qua hai phép so này và ghi cảnh báo.
-- [ ] Tích ô xác minh trong trình duyệt của app Claude thì Cloudflare báo "Xác minh thất bại". Nhiều khả năng trình duyệt đó bị coi là bot; chờ thử bằng Chrome để xác nhận.
+- [x] Tích ô xác minh trong trình duyệt của app Claude thì Cloudflare báo "Xác minh thất bại". Mở bằng trình duyệt thường thì qua, nên nhiều khả năng trình duyệt kia bị coi là bot.
 - [x] Form báo "kiểm tra mạng" cho mọi lỗi và không xóa thông báo khi widget tự thử lại thành công. Nay báo theo nhóm lỗi, kèm mã.
 
 ## 7. Kế hoạch tiếp theo
 
-- [ ] Hiếu tạo widget Turnstile, và đường hầm nếu có tên miền; chạy CF-01 đến CF-05.
+- [ ] Hiếu chạy đường hầm Cloudflare (CF-01, 02, 04, 05).
 - [ ] Bước 9: Duy (9a), Sơn (9b), Đăng (9c). Sau đó bước 10 và 11.
 
 ## 8. Tham khảo

@@ -48,7 +48,7 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | 2 | Chờ nhóm. Tạm làm theo cột "Đề xuất" ở mục 5 |
 | 3, 4 | Xong, PR #27 |
 | 5, 6 | Xong, PR #28 |
-| 7 | Xong code. Còn thử với khóa thật |
+| 7 | Xong, PR #29. Đã thử đăng nhập với khóa thật; form đăng ký với khóa thật chưa thử |
 | 8 | Xong cấu hình. Còn chạy với đường hầm thật (CF-01, 02, 04, 05) |
 | 9–12 | Chưa làm |
 
