@@ -1,0 +1,1879 @@
+{
+  "started_at_utc": "2026-12-23T14:15:41.872054+00:00",
+  "order": "forward",
+  "cpu_count": 4,
+  "memory_gb": 31.35,
+  "results": {
+    "baseline": {
+      "startup_seconds": 18.3,
+      "phases": {
+        "warmup": {
+          "rps": 42.3,
+          "requests": 1229,
+          "failed_percent": 0.0,
+          "ok_per_second": 42.3,
+          "api_cpu_ms_per_request": 27.46,
+          "db_cpu_ms_per_request": 2.33,
+          "statements_per_request": 3.1,
+          "my_orders": {
+            "p50": 10,
+            "p95": 38,
+            "p99": 69,
+            "failed": 0
+          },
+          "list": {
+            "p50": 8,
+            "p95": 33,
+            "p99": 53,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 7,
+            "p95": 23,
+            "p99": 67,
+            "failed": 0
+          },
+          "login": {
+            "p50": 120,
+            "p95": 180,
+            "p99": 200,
+            "failed": 0
+          },
+          "order": {
+            "p50": 45,
+            "p95": 100,
+            "p99": 230,
+            "failed": 0
+          },
+          "all": {
+            "p50": 9,
+            "p95": 120,
+            "p99": 160,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 162.1,
+          "requests": 12148,
+          "failed_percent": 0.0,
+          "ok_per_second": 162.1,
+          "api_cpu_ms_per_request": 19.22,
+          "db_cpu_ms_per_request": 1.71,
+          "statements_per_request": 3.17,
+          "my_orders": {
+            "p50": 210,
+            "p95": 710,
+            "p99": 980,
+            "failed": 0
+          },
+          "list": {
+            "p50": 170,
+            "p95": 660,
+            "p99": 890,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 170,
+            "p95": 660,
+            "p99": 950,
+            "failed": 0
+          },
+          "login": {
+            "p50": 640,
+            "p95": 1300,
+            "p99": 1500,
+            "failed": 0
+          },
+          "order": {
+            "p50": 290,
+            "p95": 770,
+            "p99": 1000,
+            "failed": 0
+          },
+          "all": {
+            "p50": 210,
+            "p95": 820,
+            "p99": 1200,
+            "failed": 0
+          }
+        },
+        "stress_500": {
+          "rps": 187.9,
+          "requests": 14153,
+          "failed_percent": 0.0,
+          "ok_per_second": 187.9,
+          "api_cpu_ms_per_request": 16.66,
+          "db_cpu_ms_per_request": 1.68,
+          "statements_per_request": 3.31,
+          "my_orders": {
+            "p50": 370,
+            "p95": 870,
+            "p99": 1200,
+            "failed": 0
+          },
+          "list": {
+            "p50": 310,
+            "p95": 830,
+            "p99": 1200,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 310,
+            "p95": 820,
+            "p99": 1200,
+            "failed": 0
+          },
+          "login": {
+            "p50": 870,
+            "p95": 1500,
+            "p99": 1900,
+            "failed": 0
+          },
+          "order": {
+            "p50": 410,
+            "p95": 920,
+            "p99": 1300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 350,
+            "p95": 1000,
+            "p99": 1400,
+            "failed": 0
+          }
+        },
+        "hotspot_50": {
+          "rps": 35.4,
+          "requests": 1561,
+          "failed_percent": 0.0,
+          "ok_per_second": 35.4,
+          "api_cpu_ms_per_request": 11.8,
+          "db_cpu_ms_per_request": 7.42,
+          "statements_per_request": 11.31,
+          "hotspot": {
+            "p50": 1400,
+            "p95": 1500,
+            "p99": 1700,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1400,
+            "p95": 1500,
+            "p99": 1700,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3054,
+      "admin_orders": {
+        "p50": 37.0,
+        "p95": 48.8,
+        "statements_per_request": 22.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "cache1": {
+      "startup_seconds": 18.3,
+      "phases": {
+        "warmup": {
+          "rps": 43.6,
+          "requests": 1265,
+          "failed_percent": 0.0,
+          "ok_per_second": 43.6,
+          "api_cpu_ms_per_request": 21.52,
+          "db_cpu_ms_per_request": 1.31,
+          "statements_per_request": 1.34,
+          "my_orders": {
+            "p50": 10,
+            "p95": 31,
+            "p99": 38,
+            "failed": 0
+          },
+          "list": {
+            "p50": 4,
+            "p95": 16,
+            "p99": 35,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 6,
+            "p95": 26,
+            "p99": 37,
+            "failed": 0
+          },
+          "login": {
+            "p50": 120,
+            "p95": 160,
+            "p99": 200,
+            "failed": 0
+          },
+          "order": {
+            "p50": 49,
+            "p95": 89,
+            "p99": 300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 5,
+            "p95": 120,
+            "p99": 150,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 165.6,
+          "requests": 12348,
+          "failed_percent": 0.0,
+          "ok_per_second": 165.6,
+          "api_cpu_ms_per_request": 19.31,
+          "db_cpu_ms_per_request": 0.87,
+          "statements_per_request": 1.43,
+          "my_orders": {
+            "p50": 150,
+            "p95": 630,
+            "p99": 960,
+            "failed": 0
+          },
+          "list": {
+            "p50": 120,
+            "p95": 560,
+            "p99": 850,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 130,
+            "p95": 550,
+            "p99": 810,
+            "failed": 0
+          },
+          "login": {
+            "p50": 590,
+            "p95": 1300,
+            "p99": 1800,
+            "failed": 0
+          },
+          "order": {
+            "p50": 230,
+            "p95": 720,
+            "p99": 1000,
+            "failed": 0
+          },
+          "all": {
+            "p50": 150,
+            "p95": 750,
+            "p99": 1200,
+            "failed": 0
+          }
+        },
+        "stress_500": {
+          "rps": 205.9,
+          "requests": 15327,
+          "failed_percent": 0.0,
+          "ok_per_second": 205.9,
+          "api_cpu_ms_per_request": 15.26,
+          "db_cpu_ms_per_request": 0.84,
+          "statements_per_request": 1.62,
+          "my_orders": {
+            "p50": 190,
+            "p95": 720,
+            "p99": 1100,
+            "failed": 0
+          },
+          "list": {
+            "p50": 130,
+            "p95": 620,
+            "p99": 950,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 140,
+            "p95": 660,
+            "p99": 990,
+            "failed": 0
+          },
+          "login": {
+            "p50": 570,
+            "p95": 1300,
+            "p99": 1600,
+            "failed": 0
+          },
+          "order": {
+            "p50": 240,
+            "p95": 750,
+            "p99": 1200,
+            "failed": 0
+          },
+          "all": {
+            "p50": 160,
+            "p95": 810,
+            "p99": 1200,
+            "failed": 0
+          }
+        },
+        "hotspot_50": {
+          "rps": 36.5,
+          "requests": 1611,
+          "failed_percent": 0.0,
+          "ok_per_second": 36.5,
+          "api_cpu_ms_per_request": 12.56,
+          "db_cpu_ms_per_request": 7.31,
+          "statements_per_request": 11.27,
+          "hotspot": {
+            "p50": 1300,
+            "p95": 1500,
+            "p99": 1500,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1300,
+            "p95": 1500,
+            "p99": 1500,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3151,
+      "admin_orders": {
+        "p50": 35.1,
+        "p95": 43.2,
+        "statements_per_request": 22.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "atomic": {
+      "startup_seconds": 16.4,
+      "phases": {
+        "warmup": {
+          "rps": 43.2,
+          "requests": 1256,
+          "failed_percent": 0.0,
+          "ok_per_second": 43.2,
+          "api_cpu_ms_per_request": 21.88,
+          "db_cpu_ms_per_request": 1.52,
+          "statements_per_request": 1.73,
+          "my_orders": {
+            "p50": 11,
+            "p95": 26,
+            "p99": 47,
+            "failed": 0
+          },
+          "list": {
+            "p50": 4,
+            "p95": 18,
+            "p99": 34,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 7,
+            "p95": 22,
+            "p99": 31,
+            "failed": 0
+          },
+          "login": {
+            "p50": 110,
+            "p95": 160,
+            "p99": 160,
+            "failed": 0
+          },
+          "order": {
+            "p50": 44,
+            "p95": 86,
+            "p99": 390,
+            "failed": 0
+          },
+          "all": {
+            "p50": 5,
+            "p95": 110,
+            "p99": 140,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 173.7,
+          "requests": 12994,
+          "failed_percent": 0.0,
+          "ok_per_second": 173.7,
+          "api_cpu_ms_per_request": 18.12,
+          "db_cpu_ms_per_request": 0.85,
+          "statements_per_request": 1.51,
+          "my_orders": {
+            "p50": 100,
+            "p95": 430,
+            "p99": 600,
+            "failed": 0
+          },
+          "list": {
+            "p50": 72,
+            "p95": 360,
+            "p99": 490,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 79,
+            "p95": 360,
+            "p99": 510,
+            "failed": 0
+          },
+          "login": {
+            "p50": 460,
+            "p95": 980,
+            "p99": 1400,
+            "failed": 0
+          },
+          "order": {
+            "p50": 180,
+            "p95": 480,
+            "p99": 600,
+            "failed": 0
+          },
+          "all": {
+            "p50": 100,
+            "p95": 520,
+            "p99": 860,
+            "failed": 0
+          }
+        },
+        "stress_500": {
+          "rps": 196.6,
+          "requests": 14664,
+          "failed_percent": 0.0,
+          "ok_per_second": 196.6,
+          "api_cpu_ms_per_request": 16.27,
+          "db_cpu_ms_per_request": 0.82,
+          "statements_per_request": 1.61,
+          "my_orders": {
+            "p50": 250,
+            "p95": 950,
+            "p99": 1300,
+            "failed": 0
+          },
+          "list": {
+            "p50": 180,
+            "p95": 800,
+            "p99": 1100,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 190,
+            "p95": 840,
+            "p99": 1000,
+            "failed": 0
+          },
+          "login": {
+            "p50": 670,
+            "p95": 1600,
+            "p99": 1900,
+            "failed": 0
+          },
+          "order": {
+            "p50": 290,
+            "p95": 970,
+            "p99": 1200,
+            "failed": 0
+          },
+          "all": {
+            "p50": 230,
+            "p95": 970,
+            "p99": 1500,
+            "failed": 0
+          }
+        },
+        "hotspot_50": {
+          "rps": 35.6,
+          "requests": 1569,
+          "failed_percent": 0.0,
+          "ok_per_second": 35.6,
+          "api_cpu_ms_per_request": 11.96,
+          "db_cpu_ms_per_request": 7.7,
+          "statements_per_request": 12.31,
+          "hotspot": {
+            "p50": 1400,
+            "p95": 1500,
+            "p99": 1600,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1400,
+            "p95": 1500,
+            "p99": 1600,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3085,
+      "admin_orders": {
+        "p50": 34.6,
+        "p95": 44.9,
+        "statements_per_request": 22.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "cache2": {
+      "startup_seconds": 16.4,
+      "phases": {
+        "warmup": {
+          "rps": 44.1,
+          "requests": 1282,
+          "failed_percent": 0.0,
+          "ok_per_second": 44.1,
+          "api_cpu_ms_per_request": 22.54,
+          "db_cpu_ms_per_request": 1.35,
+          "statements_per_request": 1.06,
+          "my_orders": {
+            "p50": 11,
+            "p95": 36,
+            "p99": 49,
+            "failed": 0
+          },
+          "list": {
+            "p50": 4,
+            "p95": 16,
+            "p99": 39,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 4,
+            "p95": 16,
+            "p99": 52,
+            "failed": 0
+          },
+          "login": {
+            "p50": 120,
+            "p95": 200,
+            "p99": 270,
+            "failed": 0
+          },
+          "order": {
+            "p50": 62,
+            "p95": 130,
+            "p99": 300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 5,
+            "p95": 130,
+            "p99": 180,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 140.1,
+          "requests": 10894,
+          "failed_percent": 0.0,
+          "ok_per_second": 140.1,
+          "api_cpu_ms_per_request": 21.36,
+          "db_cpu_ms_per_request": 0.92,
+          "statements_per_request": 1.1,
+          "my_orders": {
+            "p50": 430,
+            "p95": 1300,
+            "p99": 2100,
+            "failed": 0
+          },
+          "list": {
+            "p50": 300,
+            "p95": 1300,
+            "p99": 2100,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 320,
+            "p95": 1300,
+            "p99": 2100,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1000,
+            "p95": 2300,
+            "p99": 3000,
+            "failed": 0
+          },
+          "order": {
+            "p50": 560,
+            "p95": 1500,
+            "p99": 2200,
+            "failed": 0
+          },
+          "all": {
+            "p50": 380,
+            "p95": 1500,
+            "p99": 2200,
+            "failed": 0
+          }
+        },
+        "stress_500": {
+          "rps": 192.8,
+          "requests": 14554,
+          "failed_percent": 0.0,
+          "ok_per_second": 192.8,
+          "api_cpu_ms_per_request": 16.35,
+          "db_cpu_ms_per_request": 0.81,
+          "statements_per_request": 1.23,
+          "my_orders": {
+            "p50": 280,
+            "p95": 920,
+            "p99": 1400,
+            "failed": 0
+          },
+          "list": {
+            "p50": 210,
+            "p95": 750,
+            "p99": 1100,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 210,
+            "p95": 740,
+            "p99": 1100,
+            "failed": 0
+          },
+          "login": {
+            "p50": 750,
+            "p95": 1600,
+            "p99": 2000,
+            "failed": 0
+          },
+          "order": {
+            "p50": 340,
+            "p95": 1100,
+            "p99": 1400,
+            "failed": 0
+          },
+          "all": {
+            "p50": 260,
+            "p95": 1000,
+            "p99": 1500,
+            "failed": 0
+          }
+        },
+        "hotspot_50": {
+          "rps": 34.2,
+          "requests": 1507,
+          "failed_percent": 0.0,
+          "ok_per_second": 34.2,
+          "api_cpu_ms_per_request": 13.09,
+          "db_cpu_ms_per_request": 7.84,
+          "statements_per_request": 12.33,
+          "hotspot": {
+            "p50": 1400,
+            "p95": 1500,
+            "p99": 1600,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1400,
+            "p95": 1500,
+            "p99": 1600,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 2930,
+      "admin_orders": {
+        "p50": 38.4,
+        "p95": 47.1,
+        "statements_per_request": 22.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "bulkhead": {
+      "startup_seconds": 18.4,
+      "phases": {
+        "warmup": {
+          "rps": 42.8,
+          "requests": 1245,
+          "failed_percent": 0.0,
+          "ok_per_second": 42.8,
+          "api_cpu_ms_per_request": 20.32,
+          "db_cpu_ms_per_request": 1.19,
+          "statements_per_request": 1.05,
+          "my_orders": {
+            "p50": 10,
+            "p95": 23,
+            "p99": 49,
+            "failed": 0
+          },
+          "list": {
+            "p50": 4,
+            "p95": 17,
+            "p99": 32,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 4,
+            "p95": 16,
+            "p99": 23,
+            "failed": 0
+          },
+          "login": {
+            "p50": 120,
+            "p95": 160,
+            "p99": 190,
+            "failed": 0
+          },
+          "order": {
+            "p50": 44,
+            "p95": 75,
+            "p99": 370,
+            "failed": 0
+          },
+          "all": {
+            "p50": 4,
+            "p95": 110,
+            "p99": 140,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 176.2,
+          "requests": 13079,
+          "failed_percent": 0.32,
+          "ok_per_second": 175.6,
+          "api_cpu_ms_per_request": 17.44,
+          "db_cpu_ms_per_request": 0.76,
+          "statements_per_request": 1.12,
+          "my_orders": {
+            "p50": 33,
+            "p95": 130,
+            "p99": 190,
+            "failed": 0
+          },
+          "list": {
+            "p50": 15,
+            "p95": 100,
+            "p99": 170,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 15,
+            "p95": 91,
+            "p99": 170,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1600,
+            "p95": 2100,
+            "p99": 2200,
+            "failed": 42
+          },
+          "order": {
+            "p50": 75,
+            "p95": 190,
+            "p99": 260,
+            "failed": 0
+          },
+          "all": {
+            "p50": 23,
+            "p95": 1600,
+            "p99": 2100,
+            "failed": 42
+          }
+        },
+        "stress_500": {
+          "rps": 217.5,
+          "requests": 16269,
+          "failed_percent": 0.82,
+          "ok_per_second": 215.7,
+          "api_cpu_ms_per_request": 13.6,
+          "db_cpu_ms_per_request": 0.75,
+          "statements_per_request": 1.23,
+          "my_orders": {
+            "p50": 25,
+            "p95": 99,
+            "p99": 180,
+            "failed": 0
+          },
+          "list": {
+            "p50": 9,
+            "p95": 76,
+            "p99": 170,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 9,
+            "p95": 79,
+            "p99": 150,
+            "failed": 0
+          },
+          "login": {
+            "p50": 2000,
+            "p95": 2200,
+            "p99": 2200,
+            "failed": 134
+          },
+          "order": {
+            "p50": 56,
+            "p95": 130,
+            "p99": 260,
+            "failed": 0
+          },
+          "all": {
+            "p50": 14,
+            "p95": 2000,
+            "p99": 2100,
+            "failed": 134
+          }
+        },
+        "hotspot_50": {
+          "rps": 44.0,
+          "requests": 1941,
+          "failed_percent": 0.0,
+          "ok_per_second": 44.0,
+          "api_cpu_ms_per_request": 13.49,
+          "db_cpu_ms_per_request": 7.36,
+          "statements_per_request": 12.31,
+          "hotspot": {
+            "p50": 1100,
+            "p95": 1200,
+            "p99": 1300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1100,
+            "p95": 1200,
+            "p99": 1300,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3538,
+      "admin_orders": {
+        "p50": 35.1,
+        "p95": 44.1,
+        "statements_per_request": 22.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "idempotency": {
+      "startup_seconds": 20.6,
+      "phases": {
+        "warmup": {
+          "rps": 43.7,
+          "requests": 1270,
+          "failed_percent": 0.0,
+          "ok_per_second": 43.7,
+          "api_cpu_ms_per_request": 20.62,
+          "db_cpu_ms_per_request": 1.25,
+          "statements_per_request": 1.04,
+          "my_orders": {
+            "p50": 10,
+            "p95": 30,
+            "p99": 42,
+            "failed": 0
+          },
+          "list": {
+            "p50": 4,
+            "p95": 15,
+            "p99": 30,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 4,
+            "p95": 17,
+            "p99": 29,
+            "failed": 0
+          },
+          "login": {
+            "p50": 110,
+            "p95": 150,
+            "p99": 160,
+            "failed": 0
+          },
+          "order": {
+            "p50": 46,
+            "p95": 81,
+            "p99": 360,
+            "failed": 0
+          },
+          "all": {
+            "p50": 4,
+            "p95": 110,
+            "p99": 150,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 176.1,
+          "requests": 13136,
+          "failed_percent": 0.12,
+          "ok_per_second": 175.8,
+          "api_cpu_ms_per_request": 17.72,
+          "db_cpu_ms_per_request": 0.85,
+          "statements_per_request": 1.23,
+          "my_orders": {
+            "p50": 40,
+            "p95": 150,
+            "p99": 310,
+            "failed": 0
+          },
+          "list": {
+            "p50": 18,
+            "p95": 130,
+            "p99": 230,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 19,
+            "p95": 120,
+            "p99": 190,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1300,
+            "p95": 2100,
+            "p99": 2200,
+            "failed": 16
+          },
+          "order": {
+            "p50": 94,
+            "p95": 260,
+            "p99": 330,
+            "failed": 0
+          },
+          "all": {
+            "p50": 29,
+            "p95": 1300,
+            "p99": 2000,
+            "failed": 16
+          }
+        },
+        "stress_500": {
+          "rps": 216.9,
+          "requests": 16091,
+          "failed_percent": 0.8,
+          "ok_per_second": 215.2,
+          "api_cpu_ms_per_request": 13.75,
+          "db_cpu_ms_per_request": 0.84,
+          "statements_per_request": 1.36,
+          "my_orders": {
+            "p50": 29,
+            "p95": 110,
+            "p99": 200,
+            "failed": 0
+          },
+          "list": {
+            "p50": 10,
+            "p95": 75,
+            "p99": 150,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 10,
+            "p95": 76,
+            "p99": 150,
+            "failed": 0
+          },
+          "login": {
+            "p50": 2000,
+            "p95": 2200,
+            "p99": 2200,
+            "failed": 129
+          },
+          "order": {
+            "p50": 65,
+            "p95": 140,
+            "p99": 220,
+            "failed": 0
+          },
+          "all": {
+            "p50": 15,
+            "p95": 2000,
+            "p99": 2100,
+            "failed": 129
+          }
+        },
+        "hotspot_50": {
+          "rps": 42.9,
+          "requests": 1892,
+          "failed_percent": 0.0,
+          "ok_per_second": 42.9,
+          "api_cpu_ms_per_request": 15.08,
+          "db_cpu_ms_per_request": 8.36,
+          "statements_per_request": 14.37,
+          "hotspot": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1400,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1400,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3533,
+      "admin_orders": {
+        "p50": 32.8,
+        "p95": 41.9,
+        "statements_per_request": 22.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "redis": {
+      "startup_seconds": 19.0,
+      "phases": {
+        "warmup": {
+          "rps": 42.6,
+          "requests": 1240,
+          "failed_percent": 0.0,
+          "ok_per_second": 42.6,
+          "api_cpu_ms_per_request": 24.39,
+          "db_cpu_ms_per_request": 1.14,
+          "statements_per_request": 1.0,
+          "my_orders": {
+            "p50": 11,
+            "p95": 30,
+            "p99": 43,
+            "failed": 0
+          },
+          "list": {
+            "p50": 5,
+            "p95": 24,
+            "p99": 38,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 5,
+            "p95": 19,
+            "p99": 41,
+            "failed": 0
+          },
+          "login": {
+            "p50": 110,
+            "p95": 180,
+            "p99": 230,
+            "failed": 0
+          },
+          "order": {
+            "p50": 45,
+            "p95": 81,
+            "p99": 420,
+            "failed": 0
+          },
+          "all": {
+            "p50": 6,
+            "p95": 110,
+            "p99": 160,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 173.3,
+          "requests": 12937,
+          "failed_percent": 0.19,
+          "ok_per_second": 173.0,
+          "api_cpu_ms_per_request": 18.17,
+          "db_cpu_ms_per_request": 0.8,
+          "statements_per_request": 1.18,
+          "my_orders": {
+            "p50": 41,
+            "p95": 160,
+            "p99": 230,
+            "failed": 0
+          },
+          "list": {
+            "p50": 23,
+            "p95": 130,
+            "p99": 200,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 22,
+            "p95": 130,
+            "p99": 200,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1700,
+            "p95": 2100,
+            "p99": 2300,
+            "failed": 24
+          },
+          "order": {
+            "p50": 94,
+            "p95": 210,
+            "p99": 300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 32,
+            "p95": 1700,
+            "p99": 2000,
+            "failed": 24
+          }
+        },
+        "stress_500": {
+          "rps": 215.9,
+          "requests": 16022,
+          "failed_percent": 1.25,
+          "ok_per_second": 213.2,
+          "api_cpu_ms_per_request": 13.98,
+          "db_cpu_ms_per_request": 0.8,
+          "statements_per_request": 1.3,
+          "my_orders": {
+            "p50": 31,
+            "p95": 120,
+            "p99": 180,
+            "failed": 0
+          },
+          "list": {
+            "p50": 13,
+            "p95": 100,
+            "p99": 160,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 13,
+            "p95": 93,
+            "p99": 150,
+            "failed": 0
+          },
+          "login": {
+            "p50": 2000,
+            "p95": 2200,
+            "p99": 2300,
+            "failed": 200
+          },
+          "order": {
+            "p50": 68,
+            "p95": 170,
+            "p99": 260,
+            "failed": 0
+          },
+          "all": {
+            "p50": 19,
+            "p95": 2000,
+            "p99": 2200,
+            "failed": 200
+          }
+        },
+        "hotspot_50": {
+          "rps": 42.4,
+          "requests": 1868,
+          "failed_percent": 0.0,
+          "ok_per_second": 42.4,
+          "api_cpu_ms_per_request": 16.47,
+          "db_cpu_ms_per_request": 8.41,
+          "statements_per_request": 14.4,
+          "hotspot": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1300,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3430,
+      "admin_orders": {
+        "p50": 35.7,
+        "p95": 47.4,
+        "statements_per_request": 22.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "search": {
+      "startup_seconds": 21.0,
+      "phases": {
+        "warmup": {
+          "rps": 43.7,
+          "requests": 1271,
+          "failed_percent": 0.0,
+          "ok_per_second": 43.7,
+          "api_cpu_ms_per_request": 23.02,
+          "db_cpu_ms_per_request": 1.11,
+          "statements_per_request": 1.03,
+          "my_orders": {
+            "p50": 11,
+            "p95": 34,
+            "p99": 97,
+            "failed": 0
+          },
+          "list": {
+            "p50": 5,
+            "p95": 20,
+            "p99": 54,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 5,
+            "p95": 17,
+            "p99": 30,
+            "failed": 0
+          },
+          "login": {
+            "p50": 110,
+            "p95": 180,
+            "p99": 210,
+            "failed": 0
+          },
+          "order": {
+            "p50": 45,
+            "p95": 100,
+            "p99": 310,
+            "failed": 0
+          },
+          "all": {
+            "p50": 6,
+            "p95": 110,
+            "p99": 160,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 173.4,
+          "requests": 12930,
+          "failed_percent": 0.27,
+          "ok_per_second": 172.9,
+          "api_cpu_ms_per_request": 18.08,
+          "db_cpu_ms_per_request": 0.82,
+          "statements_per_request": 1.19,
+          "my_orders": {
+            "p50": 32,
+            "p95": 180,
+            "p99": 300,
+            "failed": 0
+          },
+          "list": {
+            "p50": 17,
+            "p95": 140,
+            "p99": 240,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 15,
+            "p95": 150,
+            "p99": 250,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1600,
+            "p95": 2200,
+            "p99": 2300,
+            "failed": 35
+          },
+          "order": {
+            "p50": 79,
+            "p95": 230,
+            "p99": 340,
+            "failed": 0
+          },
+          "all": {
+            "p50": 24,
+            "p95": 1600,
+            "p99": 2100,
+            "failed": 35
+          }
+        },
+        "stress_500": {
+          "rps": 214.8,
+          "requests": 15926,
+          "failed_percent": 1.26,
+          "ok_per_second": 212.1,
+          "api_cpu_ms_per_request": 14.11,
+          "db_cpu_ms_per_request": 0.75,
+          "statements_per_request": 1.21,
+          "my_orders": {
+            "p50": 23,
+            "p95": 88,
+            "p99": 180,
+            "failed": 0
+          },
+          "list": {
+            "p50": 12,
+            "p95": 76,
+            "p99": 150,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 12,
+            "p95": 79,
+            "p99": 150,
+            "failed": 0
+          },
+          "login": {
+            "p50": 2000,
+            "p95": 2200,
+            "p99": 2200,
+            "failed": 200
+          },
+          "order": {
+            "p50": 65,
+            "p95": 150,
+            "p99": 220,
+            "failed": 0
+          },
+          "all": {
+            "p50": 17,
+            "p95": 2000,
+            "p99": 2100,
+            "failed": 200
+          }
+        },
+        "hotspot_50": {
+          "rps": 42.4,
+          "requests": 1869,
+          "failed_percent": 0.0,
+          "ok_per_second": 42.4,
+          "api_cpu_ms_per_request": 17.72,
+          "db_cpu_ms_per_request": 8.5,
+          "statements_per_request": 14.41,
+          "hotspot": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1400,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1400,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3462,
+      "admin_orders": {
+        "p50": 8.2,
+        "p95": 13.8,
+        "statements_per_request": 3.03
+      },
+      "flash_list": null,
+      "stock_mismatches": 0
+    },
+    "observability": {
+      "startup_seconds": 32.1,
+      "phases": {
+        "warmup": {
+          "rps": 43.4,
+          "requests": 1262,
+          "failed_percent": 0.0,
+          "ok_per_second": 43.4,
+          "api_cpu_ms_per_request": 25.83,
+          "db_cpu_ms_per_request": 1.43,
+          "statements_per_request": 1.29,
+          "my_orders": {
+            "p50": 12,
+            "p95": 34,
+            "p99": 53,
+            "failed": 0
+          },
+          "list": {
+            "p50": 6,
+            "p95": 28,
+            "p99": 75,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 5,
+            "p95": 20,
+            "p99": 52,
+            "failed": 0
+          },
+          "login": {
+            "p50": 120,
+            "p95": 160,
+            "p99": 170,
+            "failed": 0
+          },
+          "order": {
+            "p50": 49,
+            "p95": 85,
+            "p99": 440,
+            "failed": 0
+          },
+          "all": {
+            "p50": 7,
+            "p95": 120,
+            "p99": 150,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 170.8,
+          "requests": 12788,
+          "failed_percent": 0.61,
+          "ok_per_second": 169.8,
+          "api_cpu_ms_per_request": 18.48,
+          "db_cpu_ms_per_request": 0.86,
+          "statements_per_request": 1.22,
+          "my_orders": {
+            "p50": 44,
+            "p95": 200,
+            "p99": 320,
+            "failed": 0
+          },
+          "list": {
+            "p50": 26,
+            "p95": 170,
+            "p99": 290,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 24,
+            "p95": 170,
+            "p99": 270,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1900,
+            "p95": 2200,
+            "p99": 2300,
+            "failed": 78
+          },
+          "order": {
+            "p50": 110,
+            "p95": 260,
+            "p99": 350,
+            "failed": 0
+          },
+          "all": {
+            "p50": 38,
+            "p95": 1900,
+            "p99": 2200,
+            "failed": 78
+          }
+        },
+        "stress_500": {
+          "rps": 214.6,
+          "requests": 16054,
+          "failed_percent": 1.0,
+          "ok_per_second": 212.4,
+          "api_cpu_ms_per_request": 13.93,
+          "db_cpu_ms_per_request": 0.81,
+          "statements_per_request": 1.28,
+          "my_orders": {
+            "p50": 26,
+            "p95": 110,
+            "p99": 180,
+            "failed": 0
+          },
+          "list": {
+            "p50": 14,
+            "p95": 87,
+            "p99": 170,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 13,
+            "p95": 89,
+            "p99": 160,
+            "failed": 0
+          },
+          "login": {
+            "p50": 2000,
+            "p95": 2200,
+            "p99": 2200,
+            "failed": 161
+          },
+          "order": {
+            "p50": 70,
+            "p95": 160,
+            "p99": 250,
+            "failed": 0
+          },
+          "all": {
+            "p50": 19,
+            "p95": 2000,
+            "p99": 2100,
+            "failed": 161
+          }
+        },
+        "hotspot_50": {
+          "rps": 39.0,
+          "requests": 1720,
+          "failed_percent": 0.0,
+          "ok_per_second": 39.0,
+          "api_cpu_ms_per_request": 17.9,
+          "db_cpu_ms_per_request": 9.53,
+          "statements_per_request": 15.41,
+          "hotspot": {
+            "p50": 1300,
+            "p95": 1400,
+            "p99": 1400,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1300,
+            "p95": 1400,
+            "p99": 1400,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3350,
+      "admin_orders": {
+        "p50": 9.6,
+        "p95": 14.0,
+        "statements_per_request": 3.03
+      },
+      "flash_list": {
+        "p50": 3.2,
+        "p95": 4.2,
+        "statements_per_request": 1.03
+      },
+      "stock_mismatches": 0
+    },
+    "limits": {
+      "startup_seconds": 24.9,
+      "phases": {
+        "warmup": {
+          "rps": 43.1,
+          "requests": 1253,
+          "failed_percent": 0.0,
+          "ok_per_second": 43.1,
+          "api_cpu_ms_per_request": 24.59,
+          "db_cpu_ms_per_request": 1.17,
+          "statements_per_request": 1.05,
+          "my_orders": {
+            "p50": 11,
+            "p95": 42,
+            "p99": 81,
+            "failed": 0
+          },
+          "list": {
+            "p50": 6,
+            "p95": 26,
+            "p99": 61,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 5,
+            "p95": 26,
+            "p99": 78,
+            "failed": 0
+          },
+          "login": {
+            "p50": 110,
+            "p95": 160,
+            "p99": 190,
+            "failed": 0
+          },
+          "order": {
+            "p50": 50,
+            "p95": 120,
+            "p99": 390,
+            "failed": 0
+          },
+          "all": {
+            "p50": 6,
+            "p95": 120,
+            "p99": 140,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 173.2,
+          "requests": 12939,
+          "failed_percent": 0.38,
+          "ok_per_second": 172.5,
+          "api_cpu_ms_per_request": 17.97,
+          "db_cpu_ms_per_request": 0.89,
+          "statements_per_request": 1.29,
+          "my_orders": {
+            "p50": 43,
+            "p95": 170,
+            "p99": 280,
+            "failed": 0
+          },
+          "list": {
+            "p50": 25,
+            "p95": 140,
+            "p99": 230,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 26,
+            "p95": 140,
+            "p99": 220,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1600,
+            "p95": 2200,
+            "p99": 2300,
+            "failed": 49
+          },
+          "order": {
+            "p50": 110,
+            "p95": 230,
+            "p99": 300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 37,
+            "p95": 1500,
+            "p99": 2200,
+            "failed": 49
+          }
+        },
+        "stress_500": {
+          "rps": 214.2,
+          "requests": 16040,
+          "failed_percent": 0.9,
+          "ok_per_second": 212.3,
+          "api_cpu_ms_per_request": 13.95,
+          "db_cpu_ms_per_request": 0.78,
+          "statements_per_request": 1.27,
+          "my_orders": {
+            "p50": 25,
+            "p95": 110,
+            "p99": 190,
+            "failed": 0
+          },
+          "list": {
+            "p50": 14,
+            "p95": 100,
+            "p99": 170,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 13,
+            "p95": 92,
+            "p99": 150,
+            "failed": 0
+          },
+          "login": {
+            "p50": 2000,
+            "p95": 2200,
+            "p99": 2200,
+            "failed": 145
+          },
+          "order": {
+            "p50": 71,
+            "p95": 160,
+            "p99": 240,
+            "failed": 0
+          },
+          "all": {
+            "p50": 19,
+            "p95": 2000,
+            "p99": 2100,
+            "failed": 145
+          }
+        },
+        "hotspot_50": {
+          "rps": 41.7,
+          "requests": 1839,
+          "failed_percent": 0.0,
+          "ok_per_second": 41.7,
+          "api_cpu_ms_per_request": 18.26,
+          "db_cpu_ms_per_request": 9.56,
+          "statements_per_request": 16.46,
+          "hotspot": {
+            "p50": 1200,
+            "p95": 1300,
+            "p99": 1400,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1200,
+            "p95": 1300,
+            "p99": 1400,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3408,
+      "admin_orders": {
+        "p50": 8.5,
+        "p95": 12.2,
+        "statements_per_request": 3.03
+      },
+      "flash_list": {
+        "p50": 3.4,
+        "p95": 5.1,
+        "statements_per_request": 1.03
+      },
+      "stock_mismatches": 0
+    },
+    "final": {
+      "startup_seconds": 22.9,
+      "phases": {
+        "warmup": {
+          "rps": 43.6,
+          "requests": 1267,
+          "failed_percent": 0.0,
+          "ok_per_second": 43.6,
+          "api_cpu_ms_per_request": 26.76,
+          "db_cpu_ms_per_request": 1.34,
+          "statements_per_request": 1.31,
+          "my_orders": {
+            "p50": 11,
+            "p95": 33,
+            "p99": 61,
+            "failed": 0
+          },
+          "list": {
+            "p50": 6,
+            "p95": 23,
+            "p99": 53,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 5,
+            "p95": 21,
+            "p99": 34,
+            "failed": 0
+          },
+          "login": {
+            "p50": 120,
+            "p95": 200,
+            "p99": 250,
+            "failed": 0
+          },
+          "order": {
+            "p50": 49,
+            "p95": 110,
+            "p99": 440,
+            "failed": 0
+          },
+          "all": {
+            "p50": 7,
+            "p95": 120,
+            "p99": 180,
+            "failed": 0
+          }
+        },
+        "stress_400": {
+          "rps": 172.6,
+          "requests": 12884,
+          "failed_percent": 0.43,
+          "ok_per_second": 171.9,
+          "api_cpu_ms_per_request": 18.22,
+          "db_cpu_ms_per_request": 0.86,
+          "statements_per_request": 1.26,
+          "my_orders": {
+            "p50": 38,
+            "p95": 180,
+            "p99": 280,
+            "failed": 0
+          },
+          "list": {
+            "p50": 23,
+            "p95": 150,
+            "p99": 260,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 22,
+            "p95": 150,
+            "p99": 240,
+            "failed": 0
+          },
+          "login": {
+            "p50": 1600,
+            "p95": 2200,
+            "p99": 2300,
+            "failed": 55
+          },
+          "order": {
+            "p50": 96,
+            "p95": 250,
+            "p99": 310,
+            "failed": 0
+          },
+          "all": {
+            "p50": 33,
+            "p95": 1600,
+            "p99": 2100,
+            "failed": 55
+          }
+        },
+        "stress_500": {
+          "rps": 213.9,
+          "requests": 15868,
+          "failed_percent": 1.11,
+          "ok_per_second": 211.5,
+          "api_cpu_ms_per_request": 14.21,
+          "db_cpu_ms_per_request": 0.8,
+          "statements_per_request": 1.3,
+          "my_orders": {
+            "p50": 27,
+            "p95": 120,
+            "p99": 220,
+            "failed": 0
+          },
+          "list": {
+            "p50": 16,
+            "p95": 100,
+            "p99": 200,
+            "failed": 0
+          },
+          "detail": {
+            "p50": 14,
+            "p95": 98,
+            "p99": 170,
+            "failed": 0
+          },
+          "login": {
+            "p50": 2000,
+            "p95": 2200,
+            "p99": 2300,
+            "failed": 176
+          },
+          "order": {
+            "p50": 74,
+            "p95": 180,
+            "p99": 270,
+            "failed": 0
+          },
+          "all": {
+            "p50": 22,
+            "p95": 2000,
+            "p99": 2200,
+            "failed": 176
+          }
+        },
+        "hotspot_50": {
+          "rps": 44.0,
+          "requests": 1942,
+          "failed_percent": 0.0,
+          "ok_per_second": 44.0,
+          "api_cpu_ms_per_request": 18.41,
+          "db_cpu_ms_per_request": 9.24,
+          "statements_per_request": 16.42,
+          "hotspot": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1300,
+            "failed": 0
+          },
+          "all": {
+            "p50": 1100,
+            "p95": 1300,
+            "p99": 1300,
+            "failed": 0
+          }
+        }
+      },
+      "orders": 3525,
+      "admin_orders": {
+        "p50": 8.5,
+        "p95": 10.6,
+        "statements_per_request": 3.03
+      },
+      "flash_list": {
+        "p50": 1.9,
+        "p95": 3.6,
+        "statements_per_request": 0.04
+      },
+      "stock_mismatches": 0
+    }
+  }
+}

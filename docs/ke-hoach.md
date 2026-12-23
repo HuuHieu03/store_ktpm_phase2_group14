@@ -54,7 +54,7 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | 9b | Xong code. Chi phí CPU đo lại ở bước 11 |
 | 9c | Tạm không làm (chốt 23/12) |
 | 10 | Đã diễn tập trên Docker; còn UI-07 trên điện thoại. Phục hồi backend và chuyển replica chưa đạt 30 giây |
-| 11 | Đã đo M1–M5 bản cuối; đang chạy lượt so 11 mốc lần ba |
+| 11 | Xong: M1–M5 bản cuối và ba lượt so 11 mốc. Còn chốt ngưỡng M4 (mục 5, câu 3) |
 | 12 | Chưa làm, đã có mẫu báo cáo |
 
 **Phụ thuộc:** 1 trước tất cả. 3 trước 4 (cùng file). 5 trước 6, 7, 8. 9a, 9b, 9c độc lập, làm song song với giai đoạn 1–3 được.
