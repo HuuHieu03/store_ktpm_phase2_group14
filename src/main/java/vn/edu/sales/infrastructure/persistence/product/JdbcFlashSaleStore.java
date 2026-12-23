@@ -106,5 +106,14 @@ public class JdbcFlashSaleStore implements FlashSaleStore {
         if (!claims.isEmpty()) jdbc.update("DELETE FROM flash_sale_orders WHERE order_id = ?", orderId);
     }
 
+    @Override
+    public int claimedBy(Long saleId, Long userId) {
+        Integer units = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(c.quantity), 0) FROM orders o JOIN flash_sale_orders c ON c.order_id = o.id
+                WHERE o.user_id = ? AND c.sale_id = ?
+                """, Integer.class, userId, saleId);
+        return units == null ? 0 : units;
+    }
+
     private record Claim(long id, int quantity) {}
 }

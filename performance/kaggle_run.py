@@ -294,6 +294,8 @@ def start_api(run_dir, database_password):
            # limit (20/min) would reject, and reuses tokens across phases longer than the 15-minute JWT
            # default. Both are security controls tested elsewhere, not what this benchmark measures.
            "AUTH_RATE_LIMIT_ENABLED": "false",
+           # Same reason: a few hundred virtual users stand for many customers and nobody confirms their orders.
+           "ORDER_MAX_PENDING": "1000000", "FLASH_SALE_MAX_PER_CUSTOMER": "1000000",
            "JWT_EXPIRATION_MS": "86400000"}
     process, api_log = launch_api(run_dir, jars[0], env)
     try:

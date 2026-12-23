@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:l7-query-count;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "app.seed.enabled=false"
+        "app.seed.enabled=false", "app.order.max-pending-per-customer=100"
 })
 @Import(OrderSearchQueryCountTest.QueryCounterConfig.class)
 class OrderSearchQueryCountTest {

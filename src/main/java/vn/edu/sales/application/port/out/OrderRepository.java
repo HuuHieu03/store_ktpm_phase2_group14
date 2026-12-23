@@ -16,6 +16,7 @@ public interface OrderRepository {
     Optional<Order> findByIdForUpdateSkipLocked(Long id);
     /** Oldest first, without locking. */
     List<Long> findPendingIdsCreatedBefore(LocalDateTime cutoff, int limit);
+    int countPending(Long userId);
     List<Order> findAllByUserId(Long userId);
     List<Order> findAll(OrderStatus status);
 }

@@ -30,6 +30,8 @@ public interface SpringDataOrderRepository extends JpaRepository<OrderJpaEntity,
     @EntityGraph(attributePaths = "items")
     List<OrderJpaEntity> findAllByStatusOrderByCreatedAtDesc(OrderStatus status);
 
+    long countByUserIdAndStatus(Long userId, OrderStatus status);
+
     // No join fetch: with "distinct ... join fetch" Hibernate on H2 reads the row first and locks it in a
     // follow-on query, so a waiting cancel still saw PENDING and restored stock twice. Items load lazily
     // after the lock, inside the same transaction.

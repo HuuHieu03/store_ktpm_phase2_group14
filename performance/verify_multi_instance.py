@@ -147,6 +147,12 @@ def redis_dbsize() -> int | None:
     return int(digits) if digits else None
 
 
+def reset_auth_rate_limit() -> None:
+    """Every request here has the same client address (Nginx ignores what a client claims), so steps share a budget."""
+    run_cmd(["docker", "compose", "exec", "-T", "redis", "sh", "-c",
+             "redis-cli --scan --pattern 'rate:auth:*' | xargs -r redis-cli DEL"])
+
+
 def docker_stats_snapshot() -> list[dict[str, str]]:
     fmt = "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}"
     code, out, _ = run_cmd(["docker", "stats", "--no-stream", "--format", fmt])
@@ -209,9 +215,9 @@ def run_suite_a(base_url: str, env: dict[str, str], test_rate_limit: bool) -> di
     admin_email = env.get("BOOTSTRAP_ADMIN_EMAIL", "")
     admin_pass = env.get("BOOTSTRAP_ADMIN_PASSWORD", "")
     if admin_email and admin_pass and prod_res.status == 200:
+        reset_auth_rate_limit()
         login_res = http_request(base_url, "POST", "/api/auth/login",
-                                 {"email": admin_email, "password": admin_pass},
-                                 headers={"X-Forwarded-For": f"198.51.100.{random.randint(10, 200)}"})
+                                 {"email": admin_email, "password": admin_pass})
         if login_res.status == 200:
             token = json.loads(login_res.body)["accessToken"]
             auth = {"Authorization": f"Bearer {token}"}
@@ -252,10 +258,10 @@ def run_suite_a(base_url: str, env: dict[str, str], test_rate_limit: bool) -> di
     # TC-A3: Cross-Node JWT Logout Revocation
     email = f"sync_{int(time.time() * 1000)}@example.test"
     password = "Strong@Password123"
-    xff = {"X-Forwarded-For": f"198.51.100.{random.randint(10, 200)}"}
+    reset_auth_rate_limit()
     reg = http_request(base_url, "POST", "/api/auth/register", {
         "fullName": "Sync Tester", "email": email, "password": password
-    }, headers=xff)
+    })
     if reg.status == 201:
         token = json.loads(reg.body)["accessToken"]
         auth = {"Authorization": f"Bearer {token}"}
@@ -269,18 +275,19 @@ def run_suite_a(base_url: str, env: dict[str, str], test_rate_limit: bool) -> di
         results["TC-A3_jwt_logout_sync"] = {"pass": False, "note": f"Register failed: HTTP {reg.status}"}
         print(f"  [TC-A3] Register failed: HTTP {reg.status} -> FAIL")
 
-    # TC-A4: Distributed Auth Rate Limit (uses synthetic X-Forwarded-For IP)
+    # TC-A4: Distributed Auth Rate Limit; a different X-Forwarded-For on every request must not avoid it
     if test_rate_limit:
-        synthetic_ip = f"203.0.113.{random.randint(1, 250)}"
+        reset_auth_rate_limit()
         statuses = []
         retry_after = None
-        for _ in range(25):
+        for i in range(25):
             r = http_request(base_url, "POST", "/api/auth/login",
                              {"email": "nobody@example.test", "password": "WrongPassword123!"},
-                             headers={"X-Forwarded-For": synthetic_ip})
+                             headers={"X-Forwarded-For": f"203.0.113.{i + 1}"})
             statuses.append(r.status)
             if r.status == 429 and retry_after is None:
                 retry_after = r.headers.get("Retry-After")
+        reset_auth_rate_limit()
         first_20_ok = all(s != 429 for s in statuses[:20])
         last_5_limited = all(s == 429 for s in statuses[20:])
         tc_a4_pass = first_20_ok and last_5_limited and retry_after is not None
@@ -580,7 +587,6 @@ def run_suite_d(base_url: str) -> dict:
             r = http_request(
                 base_url, "POST", "/api/auth/login",
                 {"email": "fallback-test@example.test", "password": "WrongPassword123!"},
-                headers={"X-Forwarded-For": f"198.51.100.{210 + i}"},
             )
             login_statuses[r.status] = login_statuses.get(r.status, 0) + 1
     finally:
@@ -631,7 +637,6 @@ def run_suite_e(base_url: str) -> dict:
         r = http_request(
             base_url, "POST", "/api/auth/login",
             {"email": "db-down@example.test", "password": "WrongPassword123!"},
-            headers={"X-Forwarded-For": "198.51.100.250"},
             timeout=10.0,
         )
         outage_status = r.status
@@ -648,10 +653,10 @@ def run_suite_e(base_url: str) -> dict:
         run_cmd(["docker", "compose", "start", "mysql"])
         wait_for_service_healthy("mysql", timeout_s=90)
         for _ in range(30):
+            reset_auth_rate_limit()
             r_rec = http_request(
                 base_url, "POST", "/api/auth/login",
                 {"email": "db-up@example.test", "password": "WrongPassword123!"},
-                headers={"X-Forwarded-For": "198.51.100.251"},
             )
             post_recovery_login = r_rec.status
             if r_rec.status == 401:

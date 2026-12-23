@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Component
@@ -38,6 +39,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private static final String REQUEST_ID_MDC_KEY = "requestId";
     private static final int TOO_MANY_REQUESTS = 429;
     private static final String REDIS_PREFIX = "rate:auth:";
+    /** Everything that checks or sets a password. Changing one needs a token, but a stolen token could guess here. */
+    private static final Set<String> LIMITED_PATHS =
+            Set.of("/api/auth/login", "/api/auth/register", "/api/users/me/password");
 
     private final boolean enabled;
     private final int maxRequests;
@@ -50,13 +54,15 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private final Cache<String, AtomicInteger> counters;
     private final Counter rejected;
     private final RedisFallbackCounter redisFallbacks;
+    private final String clientIpHeader;
 
     public AuthRateLimitFilter(
             boolean enabled,
             int maxRequests,
             Duration window,
             ObjectMapper objectMapper) {
-        this(enabled, maxRequests, window, objectMapper, false, null, new RedisCircuitBreaker(), Metrics.globalRegistry);
+        this(enabled, maxRequests, window, objectMapper, false, null, new RedisCircuitBreaker(),
+                Metrics.globalRegistry, "");
     }
 
     @Autowired
@@ -68,11 +74,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             @Value("${app.redis.enabled:false}") boolean redisEnabled,
             ObjectProvider<StringRedisTemplate> redisProvider,
             ObjectProvider<RedisCircuitBreaker> circuitBreakerProvider,
-            MeterRegistry registry) {
+            MeterRegistry registry,
+            @Value("${app.auth-rate-limit.client-ip-header:}") String clientIpHeader) {
         this(enabled, maxRequests, window, objectMapper, redisEnabled,
                 redisProvider != null ? redisProvider.getIfAvailable() : null,
                 circuitBreakerProvider != null ? circuitBreakerProvider.getIfAvailable() : null,
-                registry);
+                registry, clientIpHeader);
     }
 
     AuthRateLimitFilter(
@@ -83,7 +90,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             boolean redisEnabled,
             StringRedisTemplate redis) {
         this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, new RedisCircuitBreaker(),
-                Metrics.globalRegistry);
+                Metrics.globalRegistry, "");
     }
 
     AuthRateLimitFilter(
@@ -94,7 +101,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             boolean redisEnabled,
             StringRedisTemplate redis,
             RedisCircuitBreaker circuitBreaker) {
-        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, circuitBreaker, Metrics.globalRegistry);
+        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, circuitBreaker,
+                Metrics.globalRegistry, "");
     }
 
     AuthRateLimitFilter(
@@ -105,7 +113,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             boolean redisEnabled,
             StringRedisTemplate redis,
             MeterRegistry registry) {
-        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, new RedisCircuitBreaker(), registry);
+        this(enabled, maxRequests, window, objectMapper, redisEnabled, redis, new RedisCircuitBreaker(),
+                registry, "");
     }
 
     AuthRateLimitFilter(
@@ -116,12 +125,14 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             boolean redisEnabled,
             StringRedisTemplate redis,
             RedisCircuitBreaker circuitBreaker,
-            MeterRegistry registry) {
+            MeterRegistry registry,
+            String clientIpHeader) {
         this.rejected = Counter.builder("store.api.errors")
                 .description("Error responses by ApiError code")
                 .tags("code", "TOO_MANY_REQUESTS", "status", String.valueOf(TOO_MANY_REQUESTS))
                 .register(registry);
         this.redisFallbacks = new RedisFallbackCounter(registry, "rate_limit");
+        this.clientIpHeader = clientIpHeader == null ? "" : clientIpHeader.trim();
         this.enabled = enabled;
         this.maxRequests = Math.max(1, maxRequests);
         this.window = window;
@@ -142,7 +153,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         String path = request.getRequestURI();
-        return !"/api/auth/login".equals(path) && !"/api/auth/register".equals(path);
+        return !LIMITED_PATHS.contains(path);
     }
 
     @Override
@@ -198,12 +209,13 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         return count.incrementAndGet() > maxRequests;
     }
 
+    /**
+     * The address of the connection, unless a proxy in front is configured to put the client's address in a header
+     * of its own. X-Forwarded-For is not used: its first value is whatever the client typed, so changing it on
+     * every request used to avoid the limit.
+     */
     private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr();
+        String fromProxy = clientIpHeader.isEmpty() ? null : request.getHeader(clientIpHeader);
+        return fromProxy == null || fromProxy.isBlank() ? request.getRemoteAddr() : fromProxy.trim();
     }
 }

@@ -96,6 +96,9 @@ app:
   order:
     # Every order write (place, checkout, cancel, status change). Past it: rollback + 503 Retry-After.
     placement-timeout: ${ORDER_PLACEMENT_TIMEOUT:5s}
+    # Keep one customer from holding all the stock without paying. Raise them for load tests; there is no "off".
+    max-pending-per-customer: ${ORDER_MAX_PENDING:10}
+    max-flash-sale-units-per-customer: ${FLASH_SALE_MAX_PER_CUSTOMER:5}
     # Auto-cancel orders left PENDING too long and give their stock back. Off unless enabled explicitly:
     # turning it on cancels every old PENDING order in the database at the next run.
     expiry:
@@ -103,6 +106,8 @@ app:
       pending-ttl: ${ORDER_PENDING_TTL:30m}
       interval: ${ORDER_EXPIRY_INTERVAL:PT1M}
       batch-size: ${ORDER_EXPIRY_BATCH_SIZE:50}
+  cart:
+    max-products: ${CART_MAX_PRODUCTS:50}
   idempotency:
     # How long an Idempotency-Key is remembered; a retry after this creates a new order.
     retention: ${IDEMPOTENCY_RETENTION:24h}
@@ -111,6 +116,9 @@ app:
     enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
     max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:20}
     window: ${AUTH_RATE_LIMIT_WINDOW:1m}
+    # Header in which the proxy puts the client's address. Set it only when every request comes through a proxy that
+    # overwrites it (docker/nginx.conf: X-Real-IP); empty = the address of the connection.
+    client-ip-header: ${AUTH_CLIENT_IP_HEADER:}
   redis:
     enabled: ${REDIS_ENABLED:false}
     circuit-breaker:

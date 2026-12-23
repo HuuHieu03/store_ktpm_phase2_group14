@@ -212,6 +212,7 @@ class ProductServiceTest {
         @Override public Optional<User> findByEmail(String email) {
             return Optional.of(new User(1L, email, "hash", "Admin", Role.ADMIN, UserStatus.ACTIVE, null));
         }
+        @Override public Optional<User> findByEmailForUpdate(String email) { return findByEmail(email); }
         @Override public Optional<User> findById(Long id) { return Optional.empty(); }
         @Override public boolean existsByEmail(String email) { return false; }
         @Override public long count() { return 1; }

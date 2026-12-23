@@ -197,10 +197,10 @@ minh một chỉ số ở mục 2.
 
 | Mã | Việc | Người | Xong khi |
 |---|---|---|---|
-| A0 | Chốt 6 chỉ số và ngưỡng ở mục 2; merge kịch bản `stress_1000` | Cả nhóm, Hiếu | Ngưỡng ghi vào `performance/README.md` |
+| A0 | Chốt 6 chỉ số và ngưỡng ở mục 2 (kịch bản `stress_1000` đã merge, PR #25) | Cả nhóm, Hiếu | Ngưỡng ghi vào `performance/README.md` |
 | A1 | **Xong 23/12.** Mất MySQL thì báo lỗi nhanh (PR #24) | Sơn | Lượt đọc sản phẩm chậm nhất khi tắt MySQL: 60 s còn 4,2 s |
-| A2 | Giới hạn đơn PENDING và suất Flash Sale mỗi khách, bật tự hủy đơn quá hạn, giới hạn 50 loại trong giỏ | Sơn, Duy | CART-02, ORDER-06, STATUS-04 đạt; một khách không giữ hết suất Flash Sale |
-| A3 | Lấy IP thật từ Nginx cho giới hạn đăng nhập; giới hạn cả API đổi mật khẩu | Đăng | RATE-02, RATE-03 đạt |
+| A2 | **Xong code, chờ merge** (nhánh `fix/purchase-limits-client-ip`). Giới hạn đơn PENDING và suất Flash Sale mỗi khách, bật tự hủy đơn quá hạn, giới hạn 50 loại trong giỏ | Hiếu | CART-02, ORDER-06, STATUS-04 đạt; một khách không giữ hết suất Flash Sale |
+| A3 | **Xong code, cùng nhánh A2.** Lấy IP thật từ Nginx cho giới hạn đăng nhập; giới hạn cả API đổi mật khẩu | Hiếu | RATE-02, RATE-03 đạt |
 | A4 | Ngừng thêm tính năng; chạy mục 7 của kịch bản trên Docker | Hiếu, Sơn | Không còn dòng "Chưa chạy" ở mục 7; bảng 2.1 đo lại đủ |
 | A5 | Đo tải bản cuối và so với baseline (mục 6) | Hiếu | Bảng mục 6 đủ số |
 | A6 | README, đặc tả, sheet tiến độ, ADR Flash Sale, báo cáo | Duy | Tài liệu khớp với commit nộp |

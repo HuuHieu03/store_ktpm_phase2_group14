@@ -323,7 +323,7 @@
         ],
         "operationId": "changePassword",
         "summary": "Đổi mật khẩu",
-        "description": "Quyền: AUTHENTICATED. Mật khẩu cũ phải đúng, mật khẩu mới đủ mạnh và khác mật khẩu cũ. Không thu hồi JWT cũ.",
+        "description": "Quyền: AUTHENTICATED. Mật khẩu cũ phải đúng, mật khẩu mới đủ mạnh và khác mật khẩu cũ. Không thu hồi JWT cũ. Chung hạn mức 20 lần/phút mỗi IP với đăng nhập và đăng ký; vượt thì trả 429 + Retry-After.",
         "security": [
           {
             "bearerAuth": []
@@ -931,7 +931,7 @@
         ],
         "operationId": "putCartItem",
         "summary": "Thêm hoặc đặt số lượng món",
-        "description": "Quyền: CUSTOMER. Số lượng tuyệt đối, không cộng dồn. Chỉ sản phẩm ACTIVE và số lượng không vượt tồn tại thời điểm thêm.",
+        "description": "Quyền: CUSTOMER. Số lượng tuyệt đối, không cộng dồn. Chỉ sản phẩm ACTIVE và số lượng không vượt tồn tại thời điểm thêm. Giỏ tối đa 50 loại sản phẩm; vượt thì trả 409.",
         "security": [
           {
             "bearerAuth": []
@@ -1053,7 +1053,7 @@
         ],
         "operationId": "checkout",
         "summary": "Tạo đơn từ toàn bộ giỏ",
-        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 5 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
+        "description": "Quyền: CUSTOMER. Không thanh toán online. Toàn bộ giỏ phải hợp lệ; tạo đơn PENDING, trừ kho, ghi SALE và xóa giỏ cùng transaction. Lỗi thì rollback toàn bộ; giỏ trống trả 409. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 5 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng. Tối đa 10 đơn PENDING và 5 suất mỗi đợt Flash Sale cho một khách (cấu hình được); vượt thì trả 409.",
         "security": [
           {
             "bearerAuth": []
@@ -1179,7 +1179,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Đặt đơn trực tiếp",
-        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 5 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng.",
+        "description": "Quyền: CUSTOMER. Thay productId bằng ID thực. Lấy giá từ database, lưu snapshot tên/giá; lưu đơn PENDING, trừ kho và ghi SALE cùng transaction. Header tùy chọn Idempotency-Key: gửi lại cùng key và cùng nội dung trả 200 + Idempotent-Replayed: true với đơn đã tạo, không trừ kho lần hai; cùng key khác nội dung trả 422; yêu cầu đầu chưa xong trả 409 REQUEST_IN_PROGRESS + Retry-After. Không gửi header thì mỗi lần là một đơn mới. Quá placement-timeout (mặc định 5 s) trả 503 + Retry-After. Máy chủ tính giá Flash Sale lúc đặt đơn. Không đủ suất hoặc tổng tiền khác expectedTotal thì trả 409. Hủy đơn sẽ hoàn lại số suất đã dùng. Tối đa 10 đơn PENDING và 5 suất mỗi đợt Flash Sale cho một khách (cấu hình được); vượt thì trả 409.",
         "security": [
           {
             "bearerAuth": []

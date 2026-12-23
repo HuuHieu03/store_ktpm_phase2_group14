@@ -15,6 +15,7 @@ import vn.edu.sales.application.services.CartService;
 import vn.edu.sales.application.services.OrderService;
 import vn.edu.sales.application.services.OrderStatusService;
 import vn.edu.sales.application.services.PasswordChangeService;
+import vn.edu.sales.application.services.PurchaseLimits;
 
 import java.time.Duration;
 
@@ -32,9 +33,17 @@ public class ApplicationBeanConfig {
     }
 
     @Bean
+    PurchaseLimits purchaseLimits(@Value("${app.cart.max-products:50}") int cartProducts,
+                                  @Value("${app.order.max-pending-per-customer:10}") int pendingOrders,
+                                  @Value("${app.order.max-flash-sale-units-per-customer:5}") int flashSaleUnits) {
+        return new PurchaseLimits(cartProducts, pendingOrders, flashSaleUnits);
+    }
+
+    @Bean
     CartService cartService(CartStore carts, UserRepository users, ProductRepository products,
-                            OrderService orders, TransactionRunner transactions, FlashSaleService sales) {
-        return new CartService(carts, users, products, orders, transactions, sales);
+                            OrderService orders, TransactionRunner transactions, FlashSaleService sales,
+                            PurchaseLimits limits) {
+        return new CartService(carts, users, products, orders, transactions, sales, limits);
     }
 
     @Bean
@@ -50,9 +59,10 @@ public class ApplicationBeanConfig {
                               UserRepository userRepository, TransactionRunner transactionRunner,
                               InventoryStore inventoryStore, OrderSearchStore orderSearchStore,
                               IdempotencyStore idempotencyStore, FlashSaleService sales,
-                              @Value("${app.order.placement-timeout:5s}") Duration placementTimeout) {
+                              @Value("${app.order.placement-timeout:5s}") Duration placementTimeout,
+                              PurchaseLimits limits) {
         return new OrderService(orderRepository, productRepository, userRepository,
-                transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, sales, placementTimeout);
+                transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, sales, placementTimeout, limits);
     }
 
     @Bean

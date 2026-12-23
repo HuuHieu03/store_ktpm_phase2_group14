@@ -26,11 +26,13 @@ public class OrderService {
     private final IdempotencyStore idempotency;
     private final FlashSaleService sales;
     private final Duration placementTimeout;
+    private final PurchaseLimits limits;
 
     public OrderService(OrderRepository orderRepository, ProductRepository productRepository,
                         UserRepository userRepository, TransactionRunner transactionRunner,
                         InventoryStore inventory, OrderSearchStore orderSearchStore,
-                        IdempotencyStore idempotency, FlashSaleService sales, Duration placementTimeout) {
+                        IdempotencyStore idempotency, FlashSaleService sales, Duration placementTimeout,
+                        PurchaseLimits limits) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
@@ -40,6 +42,7 @@ public class OrderService {
         this.idempotency = idempotency;
         this.sales = sales;
         this.placementTimeout = placementTimeout;
+        this.limits = limits;
     }
 
     public Order create(String customerEmail, String recipientName, String recipientPhone,
@@ -68,7 +71,9 @@ public class OrderService {
 
         try {
             Order order = transactionRunner.execute(placementTimeout, () -> {
-                User user = activeUser(customerEmail);
+                // First statement of the transaction: one customer's orders are placed one after another, so
+                // simultaneous requests cannot slip past the limits checked below.
+                User user = active(userRepository.findByEmailForUpdate(customerEmail.toLowerCase(Locale.ROOT)));
                 claimKey(user.id(), key, hash);
                 Order saved = placeLocked(user, recipientName, recipientPhone, shippingAddress, lines, expectedTotal);
                 attachKey(user.id(), key, saved.id());
@@ -121,6 +126,10 @@ public class OrderService {
 
     private Order placeLocked(User user, String recipientName, String recipientPhone, String shippingAddress,
                               List<CreateLine> lines, BigDecimal expectedTotal) {
+        if (orderRepository.countPending(user.id()) >= limits.pendingOrders())
+            throw new BusinessConflictException("Bạn đang có " + limits.pendingOrders()
+                    + " đơn chờ xác nhận. Vui lòng chờ cửa hàng xác nhận hoặc hủy bớt đơn trước khi đặt thêm.");
+
         List<Long> ids = lines.stream().map(CreateLine::productId).distinct().sorted().toList();
         // Plain read: the stock check here is only a fast fail, decreaseStock below is the real guard.
         Map<Long, Product> products = productRepository.findAllByIds(ids).stream()
@@ -157,6 +166,9 @@ public class OrderService {
         for (CreateLine line : lines) {
             Product product = products.get(line.productId());
             FlashSale offer = offers.get(product.id());
+            if (offer != null && sales.claimedBy(offer, user.id()) + line.quantity() > limits.flashSaleUnits())
+                throw new BusinessConflictException("Mỗi khách chỉ được mua tối đa " + limits.flashSaleUnits()
+                        + " suất Flash Sale của " + product.name());
             BigDecimal price = offer == null ? product.price() : offer.priceFor(line.quantity());
             items.add(new OrderItem(null, product.id(), product.name(), price, line.quantity(),
                     price.multiply(BigDecimal.valueOf(line.quantity()))));
@@ -184,8 +196,11 @@ public class OrderService {
     }
 
     private User activeUser(String email) {
-        User user = userRepository.findByEmail(email.toLowerCase(Locale.ROOT))
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng"));
+        return active(userRepository.findByEmail(email.toLowerCase(Locale.ROOT)));
+    }
+
+    private static User active(Optional<User> found) {
+        User user = found.orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng"));
 
         if (user.status() != UserStatus.ACTIVE) {
             throw new BusinessConflictException("Tài khoản khách hàng không ở trạng thái hoạt động");

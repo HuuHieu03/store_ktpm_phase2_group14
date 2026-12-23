@@ -171,6 +171,19 @@ thấy dữ liệu mới chậm nhất khoảng 750 ms. Giỏ, đơn, tồn kho 
 Replica chết thì đọc DB chính; DB chính chết thì vẫn xem được sản phẩm từ replica. Tắt bằng
 `READ_REPLICA_ENABLED=false`. Chi tiết và quy trình failover ở đầu `compose.replication.yaml`.
 
+**Giới hạn mỗi khách và mỗi IP.** Để một khách không giữ hết kho hay vét hết suất giảm giá mà chưa mua thật. Vượt đơn chờ,
+suất hoặc số loại trong giỏ thì API trả 409 kèm lý do:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---:|---|
+| `ORDER_MAX_PENDING` | 10 | Số đơn `PENDING` một khách được có cùng lúc |
+| `FLASH_SALE_MAX_PER_CUSTOMER` | 5 | Số suất một khách được mua trong một đợt Flash Sale; đơn huỷ thì trả lại suất |
+| `CART_MAX_PRODUCTS` | 50 | Số loại sản phẩm trong giỏ (`compose.yaml` không truyền biến này) |
+| `ORDER_EXPIRY_ENABLED` | true (Compose), false (chạy jar) | Tự huỷ đơn `PENDING` quá `ORDER_PENDING_TTL` (30m) và hoàn kho, kể cả đơn cũ đã có sẵn |
+
+Đăng nhập, đăng ký và đổi mật khẩu dùng chung hạn mức 20 lần/phút cho mỗi IP. IP lấy từ `X-Real-IP` do Nginx ghi đè
+(`AUTH_CLIENT_IP_HEADER`); không đọc `X-Forwarded-For` vì client tự đặt được. Chạy jar không qua Nginx thì để trống biến này.
+
 **Giới hạn thời gian chờ MySQL (INFRA-01).** MySQL chết hoặc treo thì API báo lỗi sớm thay vì treo theo. Đổi trong `.env`
 rồi chạy lại `docker compose up -d`, không cần build:
 
