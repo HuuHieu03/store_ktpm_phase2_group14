@@ -290,6 +290,8 @@ MySQL với nhiều dữ liệu; nếu chậm thì chỉ quét đơn trong 24 gi
 
 ### 6.2 Đặc tả khác với hệ thống: cần sửa đặc tả
 
+Bảng dưới là các điểm chính. Nội dung sửa theo từng mục, sẵn để chép: [dac-ta-sua-doi.md](dac-ta-sua-doi.md).
+
 | Đặc tả viết | Hệ thống làm | Vì sao giữ hệ thống |
 |---|---|---|
 | Trạng thái cuối là `DELIVERED` | `COMPLETED` | Đổi tên lúc này phải sửa database, API và giao diện |
