@@ -22,18 +22,18 @@ public class CartService {
     private final UserRepository users;
     private final ProductRepository products;
     private final OrderService orders;
-    private final FlashSaleService sales;
+    private final PriceCalculator prices;
     private final TransactionRunner transactions;
     private final PurchaseLimits limits;
 
     public CartService(CartStore carts, UserRepository users, ProductRepository products,
-                       OrderService orders, TransactionRunner transactions, FlashSaleService sales,
+                       OrderService orders, TransactionRunner transactions, PriceCalculator prices,
                        PurchaseLimits limits) {
         this.carts = carts;
         this.users = users;
         this.products = products;
         this.orders = orders;
-        this.sales = sales;
+        this.prices = prices;
         this.transactions = transactions;
         this.limits = limits;
     }
@@ -42,11 +42,9 @@ public class CartService {
 
     private List<CartStore.Line> priced(Long userId) {
         var lines = carts.findByUser(userId);
-        var offers = sales.current(lines.stream().map(CartStore.Line::productId).toList(), false);
-        return lines.stream().map(line -> {
-            var sale = offers.get(line.productId());
-            return sale == null || sale.remaining() == 0 ? line : line.withSale(sale);
-        }).toList();
+        var current = prices.forCart(lines.stream().map(CartStore.Line::productId).toList());
+        return lines.stream().map(line -> line.withPrice(
+                current.unitPrice(line.productId(), line.unitPrice()), current.sale(line.productId()))).toList();
     }
 
     public List<CartStore.Line> put(String email, Long productId, int quantity) {

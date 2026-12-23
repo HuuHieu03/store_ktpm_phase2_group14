@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import vn.edu.sales.application.port.out.*;
 import vn.edu.sales.application.services.FlashSaleService;
 import vn.edu.sales.application.services.OrderService;
+import vn.edu.sales.application.services.PriceCalculator;
 import vn.edu.sales.application.services.PurchaseLimits;
 import vn.edu.sales.domain.exception.BusinessConflictException;
 import vn.edu.sales.domain.model.*;
@@ -26,7 +27,6 @@ class OrderServiceTest {
     private final ProductRepository products = mock(ProductRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final InventoryStore inventory = mock(InventoryStore.class);
-    private final OrderSearchStore searches = mock(OrderSearchStore.class);
     private final IdempotencyStore idempotency = mock(IdempotencyStore.class);
     private OrderService service;
 
@@ -43,8 +43,9 @@ class OrderServiceTest {
                 return work.get();
             }
         };
-        service = new OrderService(orders, products, users, transactions, inventory, searches,
-                idempotency, mock(FlashSaleService.class), java.time.Duration.ofSeconds(10), new PurchaseLimits(50, 10, 5));
+        FlashSaleService sales = mock(FlashSaleService.class);
+        service = new OrderService(orders, products, users, transactions, inventory,
+                idempotency, sales, new PriceCalculator(sales), java.time.Duration.ofSeconds(10), new PurchaseLimits(50, 10, 5));
         when(users.findByEmail("admin@example.com"))
                 .thenReturn(Optional.of(new User(4L, "admin@example.com", "hash",
                         "Admin", Role.ADMIN, UserStatus.ACTIVE, null)));

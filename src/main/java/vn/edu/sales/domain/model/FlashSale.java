@@ -13,10 +13,9 @@ public record FlashSale(Long id, Long productId, String sku, String name, BigDec
     }
 
     // Checkout has already deducted the requested units from physical stock.
-    public BigDecimal priceFor(int quantity) {
+    public void requireUnits(int quantity) {
         if (quantity > quota - sold)
             throw new BusinessConflictException("Không đủ suất Flash Sale cho " + name
                     + ". Chỉ còn " + (quota - sold) + " suất.");
-        return salePrice;
     }
 }

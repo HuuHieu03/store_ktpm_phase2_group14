@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.Authentication;
 import vn.edu.sales.application.port.out.OrderStatusHistoryStore;
-import vn.edu.sales.application.services.OrderService;
+import vn.edu.sales.application.services.OrderQueryService;
 import vn.edu.sales.application.services.OrderStatusService;
 import vn.edu.sales.domain.model.OrderActor;
 import vn.edu.sales.domain.model.OrderStatus;
@@ -17,11 +17,11 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/orders")
 public class AdminOrderController {
-    private final OrderService orderService;
+    private final OrderQueryService orderQueries;
     private final OrderStatusService orderStatusService;
 
-    public AdminOrderController(OrderService orderService, OrderStatusService orderStatusService) {
-        this.orderService = orderService;
+    public AdminOrderController(OrderQueryService orderQueries, OrderStatusService orderStatusService) {
+        this.orderQueries = orderQueries;
         this.orderStatusService = orderStatusService;
     }
 
@@ -29,12 +29,12 @@ public class AdminOrderController {
     public OrderController.PagedOrders getAll(@RequestParam(required = false) OrderStatus status,
                                               @RequestParam(defaultValue = "0") int page,
                                               @RequestParam(defaultValue = "20") int size) {
-        return OrderController.PagedOrders.from(orderService.searchAll(status, "", page, size));
+        return OrderController.PagedOrders.from(orderQueries.searchAll(status, "", page, size));
     }
 
     @GetMapping("/{id}")
     public OrderController.OrderResponse detail(@PathVariable Long id) {
-        return OrderController.OrderResponse.from(orderService.getAdminById(id));
+        return OrderController.OrderResponse.from(orderQueries.getAdminById(id));
     }
 
     @GetMapping("/search")
@@ -42,7 +42,7 @@ public class AdminOrderController {
                                               @RequestParam(defaultValue = "") String code,
                                               @RequestParam(defaultValue = "0") int page,
                                               @RequestParam(defaultValue = "20") int size) {
-        return OrderController.PagedOrders.from(orderService.searchAll(status, code, page, size));
+        return OrderController.PagedOrders.from(orderQueries.searchAll(status, code, page, size));
     }
 
     @PatchMapping("/{id}/status")

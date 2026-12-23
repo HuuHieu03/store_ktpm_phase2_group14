@@ -12,9 +12,11 @@ import vn.edu.sales.application.services.ProductService;
 import vn.edu.sales.application.services.AuthService;
 import vn.edu.sales.application.services.CurrentUserService;
 import vn.edu.sales.application.services.CartService;
+import vn.edu.sales.application.services.OrderQueryService;
 import vn.edu.sales.application.services.OrderService;
 import vn.edu.sales.application.services.OrderStatusService;
 import vn.edu.sales.application.services.PasswordChangeService;
+import vn.edu.sales.application.services.PriceCalculator;
 import vn.edu.sales.application.services.PurchaseLimits;
 
 import java.time.Duration;
@@ -33,6 +35,11 @@ public class ApplicationBeanConfig {
     }
 
     @Bean
+    PriceCalculator priceCalculator(FlashSaleService sales) {
+        return new PriceCalculator(sales);
+    }
+
+    @Bean
     PurchaseLimits purchaseLimits(@Value("${app.cart.max-products:50}") int cartProducts,
                                   @Value("${app.order.max-pending-per-customer:10}") int pendingOrders,
                                   @Value("${app.order.max-flash-sale-units-per-customer:5}") int flashSaleUnits) {
@@ -41,9 +48,9 @@ public class ApplicationBeanConfig {
 
     @Bean
     CartService cartService(CartStore carts, UserRepository users, ProductRepository products,
-                            OrderService orders, TransactionRunner transactions, FlashSaleService sales,
+                            OrderService orders, TransactionRunner transactions, PriceCalculator prices,
                             PurchaseLimits limits) {
-        return new CartService(carts, users, products, orders, transactions, sales, limits);
+        return new CartService(carts, users, products, orders, transactions, prices, limits);
     }
 
     @Bean
@@ -57,12 +64,17 @@ public class ApplicationBeanConfig {
     @Bean
     OrderService orderService(OrderRepository orderRepository, ProductRepository productRepository,
                               UserRepository userRepository, TransactionRunner transactionRunner,
-                              InventoryStore inventoryStore, OrderSearchStore orderSearchStore,
-                              IdempotencyStore idempotencyStore, FlashSaleService sales,
+                              InventoryStore inventoryStore, IdempotencyStore idempotencyStore,
+                              FlashSaleService sales, PriceCalculator prices,
                               @Value("${app.order.placement-timeout:5s}") Duration placementTimeout,
                               PurchaseLimits limits) {
         return new OrderService(orderRepository, productRepository, userRepository,
-                transactionRunner, inventoryStore, orderSearchStore, idempotencyStore, sales, placementTimeout, limits);
+                transactionRunner, inventoryStore, idempotencyStore, sales, prices, placementTimeout, limits);
+    }
+
+    @Bean
+    OrderQueryService orderQueryService(OrderRepository orders, UserRepository users, OrderSearchStore searches) {
+        return new OrderQueryService(orders, users, searches);
     }
 
     @Bean
