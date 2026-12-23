@@ -29,20 +29,22 @@ public class JdbcFlashSaleStore implements FlashSaleStore {
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
+    private final FlashSaleListCache publicList;
 
-    public JdbcFlashSaleStore(JdbcTemplate jdbc) {
+    JdbcFlashSaleStore(JdbcTemplate jdbc, FlashSaleListCache publicList) {
         this.jdbc = jdbc;
+        this.publicList = publicList;
         this.named = new NamedParameterJdbcTemplate(jdbc);
     }
 
     @Override
     public List<FlashSale> list(Instant now, boolean includeHistory) {
         if (includeHistory) return jdbc.query(SELECT + " ORDER BY s.starts_ms DESC, s.id DESC", ROW);
-        return jdbc.query(SELECT + """
+        return publicList.get(now, () -> jdbc.query(SELECT + """
                 WHERE s.ends_ms > ? AND s.stopped = false AND s.sold < s.quota
                   AND p.status = 'ACTIVE' AND p.price > s.sale_price AND p.stock_quantity > 0
                 ORDER BY s.ends_ms, s.id
-                """, ROW, now.toEpochMilli());
+                """, ROW, now.toEpochMilli()));
     }
 
     @Override
@@ -75,13 +77,16 @@ public class JdbcFlashSaleStore implements FlashSaleStore {
                 """, new MapSqlParameterSource("product", productId).addValue("price", price)
                 .addValue("start", start.toEpochMilli()).addValue("end", end.toEpochMilli())
                 .addValue("quota", quota), keys, new String[]{"id"});
+        publicList.changed();
         return jdbc.queryForObject(SELECT + " WHERE s.id = ?", ROW, Objects.requireNonNull(keys.getKey()).longValue());
     }
 
     @Override
     public boolean stop(Long id, Instant now) {
-        return jdbc.update("UPDATE flash_sales SET stopped = true WHERE id = ? AND ends_ms > ? AND stopped = false",
+        boolean stopped = jdbc.update("UPDATE flash_sales SET stopped = true WHERE id = ? AND ends_ms > ? AND stopped = false",
                 id, now.toEpochMilli()) == 1;
+        if (stopped) publicList.changed();
+        return stopped;
     }
 
     @Override
@@ -103,7 +108,10 @@ public class JdbcFlashSaleStore implements FlashSaleStore {
         for (Claim claim : claims) {
             jdbc.update("UPDATE flash_sales SET sold = sold - ? WHERE id = ?", claim.quantity(), claim.id());
         }
-        if (!claims.isEmpty()) jdbc.update("DELETE FROM flash_sale_orders WHERE order_id = ?", orderId);
+        if (claims.isEmpty()) return;
+        jdbc.update("DELETE FROM flash_sale_orders WHERE order_id = ?", orderId);
+        // A sold-out sale may be back. Not done for every claim: during a sale that would empty the cache all the time.
+        publicList.changed();
     }
 
     @Override

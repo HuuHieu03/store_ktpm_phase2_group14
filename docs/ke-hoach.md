@@ -230,7 +230,7 @@ Không bật Managed Challenge cho toàn trang: request API không hiện đư�
 
 | Bước | Làm gì | Xong khi |
 |---|---|---|
-| 9a | Cache danh sách Flash Sale 5–10 giây bằng cache sẵn có. Lúc đặt hàng **vẫn đọc thẳng database** | Trình duyệt hỏi lại 15 giây/lần không còn đọc database mỗi lần; giá lúc đặt vẫn đúng |
+| 9a | Cache danh sách Flash Sale 5 giây (Caffeine, riêng từng backend). Giỏ hàng và đặt hàng **vẫn đọc thẳng database**. Tạo, dừng chương trình hoặc hủy đơn thì backend đó làm mới ngay, backend kia trễ tối đa 5 giây | Trình duyệt hỏi lại 15 giây/lần không còn đọc database mỗi lần; giá lúc đặt vẫn đúng |
 | 9b | Rút số đo theo mục 4 của `so-do-va-ke-hoach.md`; màn hình, job đối soát và cảnh báo theo mục 5 của `yeu-cau-va-chi-so.md`; đếm cả lỗi 500 ngoài dự kiến; thêm số đo Turnstile nếu bước 7 xong | Cố tình làm lệch kho thì cảnh báo bật; chi phí CPU đo lại ở bước 11 |
 | 9c | Tạm không làm. Nếu làm lại: lưu việc thu hồi token vào database (migration V7) | REDIS-04 và REDIS-05 đạt |
 
