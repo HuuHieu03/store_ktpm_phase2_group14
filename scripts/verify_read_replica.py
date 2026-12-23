@@ -104,11 +104,12 @@ class Store:
             {"Idempotency-Key": idempotency_key or uuid.uuid4().hex})
 
     def set_price(self, price):
-        stock = int(self.compose.sql("mysql", f"SELECT stock_quantity FROM {DATABASE}.products "
-                                              f"WHERE id = {self.product['id']}"))
+        # From the primary: the API may answer from a replica that is behind.
+        version = int(self.compose.sql("mysql", f"SELECT version FROM {DATABASE}.products "
+                                                f"WHERE id = {self.product['id']}"))
         status, body, _ = self.call("PUT", f"/api/products/{self.product['id']}", {
             "name": self.product["name"], "description": self.product["description"], "price": price,
-            "stockQuantity": stock}, self.admin)
+            "version": version}, self.admin)
         check(status == 200, f"Admin price change failed with {status}")
         return body
 

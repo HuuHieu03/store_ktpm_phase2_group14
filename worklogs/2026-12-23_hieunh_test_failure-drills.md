@@ -27,7 +27,7 @@ tags:
 
 - **Phạm vi:** `main` tại `20b19d7`, chạy trên bản sao riêng (project, database, mật khẩu riêng; Turnstile tắt). PR #30, #31, #32 đã merge.
 - **Kết quả:** phần lớn bài đạt. Tìm ra và sửa một điểm yếu ở Nginx. Còn hai bài phải chạy lại.
-- **Điều kiện máy:** laptop chạy pin, CPU giảm tốc, Docker 3 GB RAM. Thời gian dưới đây chậm hơn bình thường, không so trực tiếp với số 13–22/12.
+- **Điều kiện máy:** Docker chỉ có 3 GB RAM trên máy cá nhân đang chạy việc khác. Không so trực tiếp thời gian dưới đây với số 13–22/12.
 
 ## 2. Kết quả
 
@@ -38,10 +38,10 @@ tags:
 | Treo Redis khi có tải | Đạt | 0% lỗi; 238 xuống 114 request/s; circuit breaker mở rồi đóng lại |
 | 4 cảnh báo sự cố | Đạt | Chậm nhất 23,5 s (hạn 30 s) |
 | Đăng nhập dồn dập (LB-01) | Đạt | 153 lượt 503; 2.374 lượt xem sản phẩm đều 200; Nginx không ngắt backend |
-| Tắt 1 trong 2 backend | Đạt | 0 lỗi; xem mục 3 |
+| Tắt 1 trong 2 backend | Đạt, trừ thời gian phục hồi | 0 lỗi; backend chạy lại sau 35–45 s, ngưỡng 30 s; xem mục 3 |
 | Truy vấn lúc rảnh, 5 phút | Đạt sát ngưỡng | 29/phút, hạn 30. Có thêm job đối soát từ bước 9b |
 | Sao lưu, đồng bộ replica | Đạt | Checksum trùng khớp |
-| Mất hẳn MySQL chính, chuyển sang replica | Đạt | Mất 0 đơn đã xác nhận; gián đoạn 75,5 s (15/12: 26 s) |
+| Mất hẳn MySQL chính, chuyển sang replica | **Chưa đạt thời gian** | Mất 0 đơn đã xác nhận; gián đoạn 75,5 s, ngưỡng 30 s (15/12: 26 s) |
 | Đọc từ replica | **Chạy lại** | 99% câu đọc vào replica; sau đó script bị giới hạn 10 đơn chờ chặn (409) |
 | Treo, tắt MySQL khi có tải (`verify_db_timeouts`) | **Chạy lại** | Docker bị treo giữa chừng nên kết quả không dùng được |
 | Cache còn sau khi khởi động lại cả hai backend | Chưa kết luận | 5 khóa còn 4; có thể do khóa hết hạn |
@@ -59,6 +59,6 @@ Container bị tắt thì im lặng chứ không từ chối kết nối, nên N
 
 ## 4. Kế hoạch tiếp theo
 
-- [ ] Cắm sạc, khởi động lại Docker, chạy lại hai bài hỏng.
-- [ ] Tìm lý do backend khởi động mất khoảng 43 s: do code hay do máy. `compare_milestones.py` đo thời gian này ở từng mốc.
-- [ ] Đo hiệu năng 12 mốc bằng `performance/compare_milestones.py`.
+- [ ] Chạy lại hai bài hỏng.
+- [ ] Tìm lý do backend khởi động mất khoảng 43 s: do code hay do máy. Kịch bản `milestones` đo thời gian này ở từng mốc.
+- [ ] Đo hiệu năng trên Kaggle, gồm kịch bản mới `milestones`: 11 mốc trong một session.

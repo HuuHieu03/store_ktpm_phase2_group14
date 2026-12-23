@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `stress_1000` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot` | `db_wait` | `db_timeouts`.
+   `SCENARIO` = `stress` | `stress_1000` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot` | `db_wait` | `db_timeouts` | `milestones`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -99,6 +99,11 @@ Chưa có số liệu connection pool Hikari; cần actuator/metrics (OBS-01).
 timeout rồi gửi lại; 50 user mua chung 1 SKU. Pha `retry_nokey_50` không gửi header (mốc trước cải tiến,
 giống `main`: kỳ vọng ~2 đơn/key), pha `retry_key_50` gửi header (kỳ vọng 1 đơn/key). REPORT.md có thêm
 bảng "Gửi lại cùng Idempotency-Key". Từ CONC-03, `stress` và `hotspot` cũng gửi một key mới cho mỗi đơn.
+
+`SCENARIO = 'milestones'`: so sánh từng cải tiến với nhau. Trong một session, build và đo lần lượt 11 mốc từ baseline
+(`60864d7`) tới bản cuối, mỗi mốc một database trống: 400 user, 500 user, 50 người mua một SKU, trang đơn admin, danh sách
+Flash Sale. Có Redis, một backend. Chạy thêm lượt thứ hai với `MILESTONE_ORDER=reverse` để loại ảnh hưởng của thứ tự.
+Kết quả: `MILESTONES.md`.
 
 `SCENARIO = 'obs'` và `'obs_hotspot'` (OBS-01, AC-14): chi phí của phần giám sát. Bốn pha xen kẽ tắt/bật số đo
 trong cùng một phiên (ABAB: `obs_off_1`, `obs_on_1`, `obs_off_2`, `obs_on_2`; 200 user tải hỗn hợp, hoặc 100 user

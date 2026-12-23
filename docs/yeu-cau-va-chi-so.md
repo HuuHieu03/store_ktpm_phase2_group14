@@ -104,10 +104,10 @@ request/giây: 60% danh sách, 15% chi tiết, 10% đăng nhập, 10% đơn củ
 
 | Mã | Tình huống | Hệ thống phải | Nguồn | Hiện trạng |
 |---|---|---|---|---|
-| NFR-07 | Tải chuẩn, một trong hai backend chết | ≥ 99% request thành công, phục hồi ≤ 30 giây | Đề xuất | Đạt 13/12: 0% lỗi, 12,5 giây. Cần chạy lại |
+| NFR-07 | Tải chuẩn, một trong hai backend chết | ≥ 99% request thành công, phục hồi ≤ 30 giây | Đề xuất | 23/12: 0% lỗi; phục hồi 35–45 giây, **chưa đạt** (13/12: 12,5 giây) |
 | NFR-08 | Redis chết | Vẫn xem, đăng nhập, đặt hàng được | Đề xuất | Đạt |
 | NFR-09 | MySQL dừng rồi chạy lại | Báo lỗi trong 5 giây thay vì treo; tự sẵn sàng lại ≤ 30 giây | Sheet; ngưỡng: Đề xuất | Đạt: 4,2 giây; 2,8 giây |
-| NFR-10 | Mất hẳn MySQL chính | Chuyển sang replica bằng tay ≤ 30 giây từ lúc bắt đầu chạy | Đề xuất | Đạt 15/12: 26 giây. Sát ngưỡng, cần chạy lại |
+| NFR-10 | Mất hẳn MySQL chính | Chuyển sang replica bằng tay ≤ 30 giây từ lúc bắt đầu chạy | Đề xuất | 15/12: 26 giây. **23/12 chưa đạt**: 75,5 giây trên máy cá nhân 3 GB RAM |
 | NFR-11 | Như NFR-10 | Mất ít nhất có thể số đơn đã báo thành công | Đề xuất | Lần diễn tập mất 0 đơn, **nhưng không bảo đảm** vì chép bất đồng bộ |
 
 ### Hiệu năng và sức chứa
@@ -173,14 +173,15 @@ NFR-06 và NFR-21 kiểm bằng một bài kiểm đạt hoặc không; NFR-17 v
 
 | Sự cố | Phát hiện | Khách bị gián đoạn | Phục hồi | Nguồn |
 |---|---:|---:|---:|---|
-| Mất 1 trong 2 backend | 14,3 s | 0 s | 12,5 s | Cảnh báo 22/12, còn lại 13/12 |
+| Mất 1 trong 2 backend | 14,3 s | 0 s | 35–45 s (13/12: 12,5 s) | Cảnh báo 22/12, còn lại 23/12 |
 | Chỉ có 1 backend và backend đó chết (đối chứng) | – | 26,3 s | 12,2 s | 13/12 |
 | MySQL dừng rồi bật lại | 9,4 s | Chưa đo | Sẵn sàng lại sau tối đa 2,8 s kể từ khi MySQL chạy | 22/12 |
-| Mất hẳn MySQL chính, chuyển sang replica (làm tay) | Chưa đo | 26 s | 26 s, trong đó 25,5 s là khởi động lại API | 15/12 |
+| Mất hẳn MySQL chính, chuyển sang replica (làm tay) | Chưa đo | 75,5 s (15/12: 26 s) | 75,5 s: 15,6 s đưa replica lên làm bản chính, còn lại là khởi động lại API | 23/12 |
 | Redis dừng | 9,2 s | 0 s, nhưng đăng xuất có thể không có hiệu lực | Circuit breaker đóng lại sau khoảng 15 s | Cảnh báo 22/12, còn lại 22/12 trên máy cá nhân |
 | Quá tải, rồi hạ về 300 user | – | – | Chưa đo (`recover_300`, LOAD-05) | – |
 
-Số 13/12 và 15/12 đo trước khi gộp code, cần chạy lại ở việc A4 của [kế hoạch](ke-hoach.md).
+Số 23/12 đo trên bản đã gộp, Docker chỉ có 3 GB RAM và backend khởi động mất khoảng 43 giây. Cần biết đó là do code hay do máy
+trước khi kết luận: kịch bản `milestones` đo thời gian khởi động của từng mốc.
 
 ### 4.2 Uptime và những chỉ số tương tự: lấy cái nào
 
