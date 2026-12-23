@@ -48,6 +48,33 @@ class ReportTest(unittest.TestCase):
             build_report(run_dir)
             self.assertIn("2 dòng có mẫu ERROR/Exception", (run_dir / "REPORT.md").read_text(encoding="utf-8"))
 
+    def test_capacity_is_the_highest_level_below_the_first_failing_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = Path(directory)
+            # login p95 crosses its limit at 500 users; 600 passes again by chance and must not count.
+            login_p95 = {"stress_300": 200, "stress_400": 400, "stress_500": 1900, "stress_600": 450, "recover_300": 210}
+            names = ["GET /api/products", "GET /api/products/{id}", "GET /api/orders/me", "POST /api/orders"]
+            for phase, login in login_p95.items():
+                with (run_dir / f"{phase}_stats.csv").open("w", encoding="utf-8", newline="") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(["Name", "Request Count", "Failure Count", "Requests/s", "50%", "95%", "99%"])
+                    for name in names:
+                        writer.writerow([name, 100, 0, 10, 5, 20, 30])
+                    writer.writerow(["POST /api/auth/login", 100, 0, 10, 100, login, login])
+                    writer.writerow(["Aggregated", 500, 0, 50, 5, 100, 200])
+                (run_dir / f"{phase}_resources.csv").write_text(
+                    "elapsed_s,system_cpu_percent,locust_cpu_percent\n2.0,10,99\n12.0,80,40\n14.0,90,50\n",
+                    encoding="utf-8")
+            (run_dir / "metadata.json").write_text(json.dumps({
+                "scenario": "stress_1000", "started_at_utc": "t", "git_commit": "sha", "environment": "fixture",
+                "cpu_count": 4, "memory_gb": 30, "java_version": "21", "mysql_version": "8", "locust_version": "2",
+                "phases": {phase: {"users": int(phase.split("_")[1]), "duration_seconds": 90, "exit_code": 0}
+                           for phase in login_p95}}), encoding="utf-8")
+            build_report(run_dir)
+            report = (run_dir / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("**400 user**", report)
+            self.assertIn("| stress_500 | 500 | 100 | 20 | 20 | 20 | 20 | 1900 | 85 | 45 | KHÔNG |", report)
+
     def test_hotspot_report_shows_integrity_and_lock_contention(self):
         with tempfile.TemporaryDirectory() as directory:
             run_dir = Path(directory)

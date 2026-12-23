@@ -14,6 +14,12 @@ SCENARIO_NOTES = {
         "- Mỗi người dùng ảo có một sản phẩm tồn kho lớn riêng; request chuẩn bị "
         "tài khoản/sản phẩm không tính vào số liệu Locust.",
     ],
+    "stress_1000": [
+        "- Kịch bản stress_1000: cùng workload 60/15/10/10/5 và think time 1–3 s như stress, 300 đến 1000 user để tìm "
+        "điểm gãy. Có mức lỗi từ 40% thì bỏ các mức còn lại.",
+        "- Pha `recover_300` chạy sau mức cao nhất trên cùng tiến trình API: so với `stress_300` để biết hệ thống có tự "
+        "trở lại bình thường sau quá tải không.",
+    ],
     "hotspot": [
         "- Kịch bản hotspot: mọi người dùng ảo cùng đặt 1 SKU (quantity 1), không think time.",
         "- Mỗi pha dùng một SKU nóng mới; pha `oversell_*` có tồn kho nhỏ nên lỗi "
@@ -265,6 +271,59 @@ def read_replica_sections(metadata, results, run_dir):
     return lines
 
 
+# Proposed limits (docs/so-do-va-ke-hoach.md, M1 and M2); the team has not agreed on them yet.
+MIN_AVAILABILITY = 99.0
+P95_LIMITS_MS = {
+    "GET /api/products": 100, "GET /api/products/{id}": 100, "GET /api/orders/me": 100,
+    "POST /api/orders": 200, "POST /api/auth/login": 500,
+}
+
+
+def average_cpu(run_dir, phase, column):
+    """Mean of a *_resources.csv column after the 10 s ramp-up, or None."""
+    path = run_dir / f"{phase}_resources.csv"
+    if not path.is_file():
+        return None
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        values = [float(row[column]) for row in csv.DictReader(stream)
+                  if row.get(column) and float(row["elapsed_s"]) > 10]
+    return round(sum(values) / len(values)) if values else None
+
+
+def capacity_sections(results, run_dir):
+    """Per-API p95 and availability of every load level, and the highest level that keeps the proposed limits."""
+    lines = [
+        "",
+        "## Sức chứa theo ngưỡng đề xuất",
+        "",
+        f"Đạt khi availability (% request thành công) ≥ {MIN_AVAILABILITY:g}% và p95 từng API không vượt ngưỡng ở dòng "
+        "đầu. Ngưỡng là đề xuất, nhóm chưa chốt. CPU máy gồm cả API, MySQL và Locust; CPU Locust gần 100% (một lõi) thì "
+        "máy phát tải là chỗ nghẽn, không kết luận về hệ thống ở mức đó.",
+        "",
+        "| Pha | Users | Availability % | " + " | ".join(f"`{name}`" for name in P95_LIMITS_MS)
+        + " | CPU máy % | CPU Locust % | Đạt |",
+        "|---|---:|---:|" + "---:|" * len(P95_LIMITS_MS) + "---:|---:|---|",
+        f"| ngưỡng | | {MIN_AVAILABILITY:g} | " + " | ".join(str(limit) for limit in P95_LIMITS_MS.values()) + " | | | |",
+    ]
+    capacity, still_passing = None, True
+    for row in results:
+        phase = row["phase"]
+        p95 = {name: named_p95(run_dir, phase, name) for name in P95_LIMITS_MS}
+        availability = round(100 - row["failure_percent"], 2)
+        passed = row["requests"] > 0 and availability >= MIN_AVAILABILITY and all(
+            p95[name] is not None and p95[name] <= limit for name, limit in P95_LIMITS_MS.items())
+        if phase.startswith("stress"):
+            still_passing = still_passing and passed
+            capacity = row["users"] if still_passing else capacity
+        cells = [p95[name] for name in P95_LIMITS_MS]
+        cells += [average_cpu(run_dir, phase, "system_cpu_percent"), average_cpu(run_dir, phase, "locust_cpu_percent")]
+        lines.append(f"| {phase} | {row['users']} | {availability:g} | "
+                     + " | ".join("–" if cell is None else f"{cell:g}" for cell in cells)
+                     + f" | {'Đạt' if passed else 'KHÔNG'} |")
+    return lines + ["", "Mức cao nhất mà nó và mọi mức thấp hơn đều đạt: "
+                    + (f"**{capacity} user**." if capacity else "**không có**.")]
+
+
 def build_report(run_dir):
     metadata = json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
     results = [read_phase(run_dir, phase, metadata["phases"][phase])
@@ -303,6 +362,10 @@ def build_report(run_dir):
                      "{failure_percent} | {rps} | {p50_ms} | {p95_ms} | {p99_ms} |".format(**row))
     if metadata.get("high_skipped_reason"):
         lines += ["", f"Pha tải cao đã bỏ qua: {metadata['high_skipped_reason']}."]
+    if metadata.get("breakpoint_reason"):
+        lines += ["", f"Dừng tăng tải: {metadata['breakpoint_reason']}."]
+    if scenario == "stress_1000":
+        lines += capacity_sections(results, run_dir)
     integrity = [(label, config[key]) for phase, config in metadata["phases"].items()
                  for key, label in (("integrity", phase), ("integrity_replica", f"{phase} (replica)"))
                  if config.get(key)]
