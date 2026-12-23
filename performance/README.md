@@ -23,7 +23,7 @@ Bộ runner/workload/report được thiết kế chạy trực tiếp trên Kag
    tra commit đó có performance/kaggle_run.py. Không benchmark code chưa commit.
 2. Tạo Kaggle Python Notebook, Accelerator=None (CPU), bật Internet. Import
    `kaggle_load_test.ipynb`. Ở cell code đầu, đặt `REF` = SHA đã push và
-   `SCENARIO` = `stress` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot` | `db_wait` | `db_timeouts`.
+   `SCENARIO` = `stress` | `stress_1000` | `hotspot` | `soak` | `retry` | `replication` | `read_replica` | `obs` | `obs_hotspot` | `db_wait` | `db_timeouts`.
 3. Chạy clone/checkout, rồi runner. Để chạy đủ các pha, không đặt LOAD_SMOKE_ONLY.
    Nếu chỉ thử khả thi, đặt LOAD_SMOKE_ONLY=1 (chỉ chạy pha đầu); sau đó dùng session
    Kaggle mới cho lượt đo đầy đủ. Không chạy lại runner trên schema đã có dữ liệu.
@@ -53,6 +53,17 @@ Mỗi user đợi ngẫu nhiên 1–3 giây giữa tác vụ, tăng tải 5 user
 Trọng số: 60% danh sách sản phẩm, 15% detail, 10% login, 10% đơn của tôi, 5% tạo đơn.
 Chuẩn bị tài khoản/sản phẩm riêng trước từng pha, không tính request chuẩn bị.
 Không dùng tải ghi liên tục không nghỉ để suy ra kết quả tương đương kịch bản này.
+
+## Kịch bản stress_1000 (tìm điểm gãy)
+
+`SCENARIO = 'stress_1000'`: cùng workload và thời gian nghỉ như `stress`, chạy lần lượt 300, 400, 450, 500, 600, 700,
+800, 900, 1000 user, mỗi mức 90 giây, rồi `recover_300` trên cùng tiến trình API.
+
+- Mức nào lỗi từ 40% thì bỏ các mức cao hơn và chuyển thẳng sang `recover_300`.
+- REPORT.md có bảng "Sức chứa": availability, p95 từng API, CPU máy, CPU Locust và mức user cao nhất còn đạt ngưỡng.
+- CPU Locust gần 100% nghĩa là máy phát tải đã nghẽn (Locust chạy một tiến trình): không kết luận về hệ thống ở mức đó.
+- API, MySQL và Locust chung 4 luồng CPU; ở 500 user CPU cả máy đã khoảng 91% (lượt 10/12). Điểm gãy đo được là của
+  cấu hình này, không phải của hệ thống chạy trên máy riêng.
 
 ## Kịch bản hotspot (TEST-00b)
 

@@ -45,6 +45,22 @@ PHASES = (
     ("stress_400", 400, 90),
     ("stress_500", 500, 90),
 )
+# Looks for the breaking point above the 500 users of "stress". After the peak (or after the first level where 40% of
+# the requests fail) the load drops to 300 users again on the same API process: does it recover without a restart?
+STRESS_1000_PHASES = (
+    ("smoke", 5, 60),
+    ("stress_300", 300, 90),
+    ("stress_400", 400, 90),
+    ("stress_450", 450, 90),
+    ("stress_500", 500, 90),
+    ("stress_600", 600, 90),
+    ("stress_700", 700, 90),
+    ("stress_800", 800, 90),
+    ("stress_900", 900, 90),
+    ("stress_1000", 1000, 90),
+    ("recover_300", 300, 90),
+)
+STRESS_SCENARIOS = ("stress", "stress_1000")
 # Every user buys the same SKU without think time; a fresh hot SKU is created per phase.
 HOTSPOT_PHASES = (
     ("hotspot_10", 10, 60),
@@ -139,6 +155,7 @@ SEED_WORDS = ("alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "
               "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango")
 SCENARIOS = {
     "stress": {"locustfile": "performance/locustfile.py", "phases": PHASES},
+    "stress_1000": {"locustfile": "performance/locustfile.py", "phases": STRESS_1000_PHASES},
     "hotspot": {"locustfile": "performance/locustfile_hotspot.py", "phases": HOTSPOT_PHASES},
     "soak": {"locustfile": "performance/locustfile.py", "phases": SOAK_PHASES},
     "retry": {"locustfile": "performance/locustfile_retry.py", "phases": RETRY_PHASES},
@@ -649,6 +666,8 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
     for index, (phase, users, seconds) in enumerate(SCENARIOS[scenario]["phases"]):
         if only_smoke and index > 0:
             break
+        if metadata.get("breakpoint_reason") and not phase.startswith("recover"):
+            continue
         if api["process"].poll() is not None:
             metadata["stopped_reason"] = f"API process crashed before phase {phase}"
             (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
@@ -743,11 +762,11 @@ def run_phases(run_dir, metadata, admin_email, admin_password, api, relaunch, sc
             print(f"Phase {phase} finished: RPS={phase_result['rps']}, failures={phase_result['failures']} ({phase_result['failure_percent']}%), p95={phase_result['p95_ms']}ms", flush=True)
             if "integrity" in phase_metadata:
                 print(f"Phase {phase} integrity: {phase_metadata['integrity']}", flush=True)
-            if scenario == "stress" and phase_result["failure_percent"] >= 40.0:
+            if (scenario in STRESS_SCENARIOS and phase_result["failure_percent"] >= 40.0
+                    and not phase.startswith("recover")):
                 metadata["breakpoint_reason"] = f"Breakpoint crossed: failure rate {phase_result['failure_percent']}% >= 40% at phase {phase} ({users} users)"
                 (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
                 print(f"Stopping stress ladder: {metadata['breakpoint_reason']}", flush=True)
-                break
 
 
 # ---------------------------------------------------------------------------------------------------------
