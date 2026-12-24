@@ -55,15 +55,15 @@ flowchart LR
 
 **Tác dụng của bulkhead.** Kaggle, 500 user, hai phiên bản liền nhau:
 
-| | Trước (`c152e56`) | Sau (`88c1262`) |
+| | Trước | Sau |
 |---|---:|---:|
 | p50 toàn hệ thống | 150 ms | 6 ms |
 | p95 toàn hệ thống | 650 ms | 1.100 ms |
 
 p95 toàn hệ thống tăng vì các lượt đăng nhập phải xếp hàng.
 
-**p95 của đăng nhập.** Kaggle, [16/11](../../performance/results/20261116T145327Z/REPORT.md) (`60864d7`) so với
-[10/12](../../performance/results/20261210T032612Z/REPORT.md) (`68f47bc`), ngưỡng 500 ms:
+**p95 của đăng nhập.** Kaggle, [16/11](../../performance/results/20261116T145327Z/REPORT.md) so với
+[10/12](../../performance/results/20261210T032612Z/REPORT.md), ngưỡng 500 ms:
 
 | Số user | Trước | Sau | Trạng thái |
 |---:|---:|---:|---|

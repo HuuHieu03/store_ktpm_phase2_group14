@@ -1,6 +1,6 @@
 # Vấn đề và giải pháp
 
-*Đối chiếu: `main` tại `4b8e01c`, 23/12/2026.*
+*Cập nhật: 23/12/2026.*
 
 VĐ-01 đến VĐ-26 có từ cuối Phase 1. VĐ-27 đến VĐ-36 phát hiện trong lúc làm Phase 2.
 

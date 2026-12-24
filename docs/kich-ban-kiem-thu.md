@@ -1,7 +1,7 @@
 # Kịch bản kiểm thử toàn hệ thống
 
-Lượt chạy: 22/12/2026, `main` tại `986376f`. Chưa gồm phần giám sát OBS-01, merge sau lượt này
-(PR #21, `main` tại `0d5654f`); phần đó có bài gây lỗi riêng `scripts/verify_observability.py`, 8/8 đạt ngày 22/12.
+Lượt chạy: 22/12/2026. Chưa gồm phần giám sát OBS-01, thêm vào sau lượt này; phần đó có bài gây lỗi riêng
+`scripts/verify_observability.py`, 8/8 đạt ngày 22/12.
 
 **Kết quả**
 
@@ -97,8 +97,8 @@ RATE-02 gửi thẳng vào backend header dạng Nginx tạo ra (`$proxy_add_x_f
 | REDIS-05 | Như REDIS-04, đợi Redis sống lại rồi dùng token | 401 | **Lỗ hổng, đã chấp nhận 23/12**: vẫn 200 tới khi token hết hạn |
 | REDIS-06 | Sửa giá khi Redis tắt, bật lại Redis, đọc giá | Giá mới | **Lỗ hổng**: còn giá cũ tới khi cache hết hạn (30 s) |
 | REDIS-07 | Bật lại Redis, đợi 15 s | Circuit breaker về `CLOSED` | Đạt |
-| DB-01 | Tắt database, gọi `/api/health` | Báo không sẵn sàng | **Lỗ hổng** ở `986376f`: vẫn 200 `UP`. Từ PR #21 dùng `/actuator/health/readiness`: trả 503 sau tối đa 4,4 s |
-| DB-02 | Tắt database, tìm sản phẩm | Lỗi rõ ràng trong vài giây | **Lỗ hổng** ở `986376f`: 500 `DATABASE_ERROR` sau 30,1 s. Đã sửa ở PR #24: chậm nhất 4,2 s |
+| DB-01 | Tắt database, gọi `/api/health` | Báo không sẵn sàng | **Lỗ hổng** ở lượt 22/12: vẫn 200 `UP`. Sau khi có giám sát, dùng `/actuator/health/readiness`: trả 503 sau tối đa 4,4 s |
+| DB-02 | Tắt database, tìm sản phẩm | Lỗi rõ ràng trong vài giây | **Lỗ hổng** ở lượt 22/12: 500 `DATABASE_ERROR` sau 30,1 s. Sau khi giới hạn thời gian chờ MySQL: chậm nhất 4,2 s |
 | NODE-01 | `verify_multi_instance.py --suites C`: tắt `api-1` khi có tải | Không lỗi | Đạt 23/12: 0 lỗi, 0 s gián đoạn. p95 trong lúc tắt: 2.840 ms, còn 109 ms sau khi sửa Nginx |
 | REPL-01 | `verify_replication.py`, rồi thêm `--failover` | Đồng bộ, khôi phục backup, chuyển DB được | Đạt 23/12: checksum khớp, mất 0 đơn; gián đoạn 75,5 s |
 | REPL-02 | `verify_read_replica.py` | Dữ liệu cũ không quá 1 s | Đạt 23/12: tối đa 719 ms; tắt replica vẫn đọc được 100/100 |

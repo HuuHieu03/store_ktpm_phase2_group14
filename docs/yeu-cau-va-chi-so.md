@@ -1,6 +1,6 @@
 # Yêu cầu, thuộc tính chất lượng, chỉ số đánh giá và giám sát
 
-Ngày 23/12/2026, nhánh `fix/purchase-limits-client-ip` (`dc65542`). Đọc theo thứ tự:
+Ngày 23/12/2026. Đọc theo thứ tự:
 
 > Chức năng (mục 1) → thuộc tính nào quan trọng nhất (mục 2) → yêu cầu phi chức năng có ngưỡng (mục 3)
 > → chỉ số đánh giá (mục 4) → giám sát khi vận hành (mục 5) → chỗ còn hở (mục 6)

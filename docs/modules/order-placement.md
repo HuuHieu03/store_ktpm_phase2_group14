@@ -1,6 +1,6 @@
 # Đặt hàng
 
-*Đối chiếu: `main` tại `20b19d7`, 23/12/2026. Thuộc tính: đúng dữ liệu, sẵn sàng, hiệu năng. Yêu cầu: NFR-01, 02, 05, 13, 15.*
+*Cập nhật: 23/12/2026. Thuộc tính: đúng dữ liệu, sẵn sàng, hiệu năng. Yêu cầu: NFR-01, 02, 05, 13, 15.*
 
 ## 1. Kiến trúc
 
@@ -62,8 +62,8 @@ Ba điểm **không được đổi thứ tự**:
 ## 4. Kết quả trước và sau
 
 **Một SKU nóng.** Kaggle, 100% user cùng mua một sản phẩm, không nghỉ.
-[Trước](../../performance/results/20261121T153809Z/REPORT.md) (`462fecf`),
-[sau](../../performance/results/20261122T104048Z/REPORT.md) (`a75256d`):
+[Trước](../../performance/results/20261121T153809Z/REPORT.md),
+[sau](../../performance/results/20261122T104048Z/REPORT.md):
 
 | Số user | Đơn/giây: trước → sau | p95: trước → sau |
 |---:|---|---|
@@ -78,7 +78,7 @@ và thứ tự khóa an toàn. Bán vượt: 0 ở cả hai bản (tồn 300, b�
 **Trạng thái với ngưỡng 45 đơn/giây (NFR-15): Chưa đạt.** [Bản cuối](../../performance/results/20261223T131108Z_hotspot/REPORT.md) đo ngày 23/12
 được 35,3 ở 100 user. Máy đo khác với bảng trên, nên chưa kết luận được là code làm chậm đi.
 
-**Gửi lại đơn.** [Kaggle 08/12](../../performance/results/20261208T122041Z/REPORT.md) (`9285df2`), 50 user, mỗi đơn gửi hai lần:
+**Gửi lại đơn.** [Kaggle 08/12](../../performance/results/20261208T122041Z/REPORT.md), 50 user, mỗi đơn gửi hai lần:
 
 | | Không có khóa | Có khóa |
 |---|---:|---:|
@@ -87,7 +87,7 @@ và thứ tự khóa an toàn. Bán vượt: 0 ở cả hai bản (tồn 300, b�
 
 1,007 chứ không phải 1 vì có 25 đơn đang xử lý dở khi dừng đo; không đơn nào là đơn trùng.
 
-**p95 đặt hàng khi tải hỗn hợp.** Kaggle, 16/11 (`60864d7`) so với 10/12 (`68f47bc`), ngưỡng 200 ms ở 300 user:
+**p95 đặt hàng khi tải hỗn hợp.** Kaggle, 16/11 so với 10/12, ngưỡng 200 ms ở 300 user:
 
 | Số user | Trước | Sau | Trạng thái |
 |---:|---:|---:|---|

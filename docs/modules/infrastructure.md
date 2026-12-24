@@ -1,6 +1,6 @@
 # Hạ tầng
 
-*Đối chiếu: `main` tại `4b8e01c`, 23/12/2026. Thuộc tính: sẵn sàng, phục hồi, bảo mật, quan sát được. Yêu cầu: NFR-07 đến 11, 21 đến 23, 26.*
+*Cập nhật: 23/12/2026. Thuộc tính: sẵn sàng, phục hồi, bảo mật, quan sát được. Yêu cầu: NFR-07 đến 11, 21 đến 23, 26.*
 
 ## 1. Kiến trúc
 

@@ -1,6 +1,6 @@
 # Tồn kho
 
-*Đối chiếu: `main` tại `20b19d7`, 23/12/2026. Thuộc tính: đúng dữ liệu. Yêu cầu: NFR-01, 05 và quy tắc BR-1, BR-2.*
+*Cập nhật: 23/12/2026. Thuộc tính: đúng dữ liệu. Yêu cầu: NFR-01, 05 và quy tắc BR-1, BR-2.*
 
 ## 1. Kiến trúc
 

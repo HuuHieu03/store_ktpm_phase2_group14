@@ -1,6 +1,6 @@
 # Kết quả trước và sau cải tiến
 
-*Đối chiếu: `main` tại `4b8e01c`, 23/12/2026. Bản cuối được đo tải là `20b19d7`; sau đó code chỉ đổi cấu hình Nginx.*
+*Cập nhật: 23/12/2026. Sau lượt đo tải bản cuối, code chỉ đổi cấu hình Nginx.*
 
 Chỉ so hai số khi cùng môi trường và cùng kịch bản. Trạng thái có ba mức: *Đạt*, *Chưa đạt*, *Chưa đo*.
 
@@ -34,16 +34,16 @@ M2 và M3 lấy từ hai lượt đo ngày 23/12 ở [mục 2.1](#21-bản-cuố
 Kaggle CPU 4 luồng, 1 backend, không Redis, MySQL cùng máy. Mỗi user nghỉ 1–3 giây giữa hai thao tác.
 Tỉ lệ: 60% danh sách sản phẩm, 15% chi tiết, 10% đăng nhập, 10% đơn của tôi, 5% đặt hàng.
 
-| Lượt đo | Commit | Đã có gì |
-|---|---|---|
-| [16/11](../performance/results/20261116T145327Z/REPORT.md) | `60864d7` | Chưa cải tiến |
-| [26/11](../performance/results/20261126T181318Z/REPORT.md) | `88c1262` | Cache, bulkhead, trừ kho nguyên tử |
-| [10/12](../performance/results/20261210T032612Z/REPORT.md) | `68f47bc` | Thêm chống trùng đơn, tối ưu tìm đơn |
+| Lượt đo | Đã có gì |
+|---|---|
+| [16/11](../performance/results/20261116T145327Z/REPORT.md) | Chưa cải tiến |
+| [26/11](../performance/results/20261126T181318Z/REPORT.md) | Cache, bulkhead, trừ kho nguyên tử |
+| [10/12](../performance/results/20261210T032612Z/REPORT.md) | Thêm chống trùng đơn, tối ưu tìm đơn |
 
 ### 2.1. Bản cuối, 23/12
 
-[Baseline đo lại](../performance/results/20261223T131106Z_stress_baseline/REPORT.md) (`98a9ba9`, cùng mã ứng dụng với `60864d7`) so với
-[bản cuối](../performance/results/20261223T131104Z_stress/REPORT.md) (`20b19d7`). **p95 (ms):**
+[Baseline đo lại](../performance/results/20261223T131106Z_stress_baseline/REPORT.md) (cùng mã ứng dụng với lượt 16/11) so với
+[bản cuối](../performance/results/20261223T131104Z_stress/REPORT.md). **p95 (ms):**
 
 | API | 300 user | 400 user | 500 user |
 |---|---|---|---|
@@ -91,7 +91,7 @@ Tác dụng của từng cải tiến, đo 11 phiên bản trên cùng một má
 
 Kaggle, mọi user cùng mua một sản phẩm và không nghỉ.
 
-| Số user | [Trước](../performance/results/20261121T153809Z/REPORT.md) `462fecf` | [Phương án bị loại](../performance/results/20261122T090451Z/REPORT.md) `58af98f` | [Sau](../performance/results/20261122T104048Z/REPORT.md) `a75256d` |
+| Số user | [Trước](../performance/results/20261121T153809Z/REPORT.md) | [Phương án bị loại](../performance/results/20261122T090451Z/REPORT.md) | [Sau](../performance/results/20261122T104048Z/REPORT.md) |
 |---:|---:|---:|---:|
 | 10 | 43,8 đơn/giây | 21,0 | 42,7 |
 | 50 | 48,4 | 24,8 | 43,1 |
@@ -100,7 +100,7 @@ Kaggle, mọi user cùng mua một sản phẩm và không nghỉ.
 | Bán vượt (tồn 300) | 0 | 0 | 0 |
 | Deadlock | 0 | 50.599 | 0 |
 
-**Bản cuối** ([23/12](../performance/results/20261223T131108Z_hotspot/REPORT.md), `20b19d7`): 28,9 / 32,5 / 35,3 đơn/giây ở 10 / 50 / 100 user.
+**Bản cuối** ([23/12](../performance/results/20261223T131108Z_hotspot/REPORT.md)): 28,9 / 32,5 / 35,3 đơn/giây ở 10 / 50 / 100 user.
 Ở 200 user, 42,8% đơn bị trả 503 vì có giới hạn số đơn xử lý cùng lúc. Bán đúng 300/300, 0 deadlock.
 So 11 phiên bản, mỗi lượt trên một máy: một lượt giảm 28%, hai lượt tăng 19% và 24%. Kết quả tùy máy, nên **chưa kết luận** được code làm nhanh hay chậm đi.
 
