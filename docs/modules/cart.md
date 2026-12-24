@@ -1,6 +1,6 @@
 # Giỏ hàng
 
-*Đối chiếu: `main` tại `20b19d7`, 23/12/2026. Thuộc tính: đúng dữ liệu. Yêu cầu: NFR-05 và quy tắc BR-2, BR-8, BR-9.*
+*Cập nhật: 23/12/2026. Thuộc tính: đúng dữ liệu. Yêu cầu: NFR-05 và quy tắc BR-2, BR-8, BR-9.*
 
 ## 1. Kiến trúc
 

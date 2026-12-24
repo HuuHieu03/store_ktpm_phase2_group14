@@ -1,6 +1,6 @@
 # Vòng đời đơn
 
-*Đối chiếu: `main` tại `20b19d7`, 23/12/2026. Thuộc tính: đúng dữ liệu, hiệu năng, dễ sửa. Yêu cầu: NFR-03, 12, 18.*
+*Cập nhật: 23/12/2026. Thuộc tính: đúng dữ liệu, hiệu năng, dễ sửa. Yêu cầu: NFR-03, 12, 18.*
 
 ## 1. Kiến trúc
 
@@ -57,8 +57,8 @@ stateDiagram-v2
 
 ## 4. Kết quả trước và sau
 
-**p95 `GET /api/orders/me`.** Kaggle, 16/11 (`60864d7`), 26/11 (`88c1262`, chưa sửa N+1) và
-[10/12](../../performance/results/20261210T032612Z/REPORT.md) (`68f47bc`, đã sửa). Ngưỡng 100 ms ở 300 user:
+**p95 `GET /api/orders/me`.** Kaggle, 16/11, 26/11 (chưa sửa N+1) và
+[10/12](../../performance/results/20261210T032612Z/REPORT.md) (đã sửa). Ngưỡng 100 ms ở 300 user:
 
 | Số user | 16/11 | 26/11 | 10/12 | Trạng thái |
 |---:|---:|---:|---:|---|

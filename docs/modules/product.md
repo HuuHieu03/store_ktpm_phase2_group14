@@ -1,6 +1,6 @@
 # Sản phẩm và Flash Sale
 
-*Đối chiếu: `main` tại `20b19d7`, 23/12/2026. Thuộc tính: hiệu năng, đúng dữ liệu. Yêu cầu: NFR-04, 06, 12.*
+*Cập nhật: 23/12/2026. Thuộc tính: hiệu năng, đúng dữ liệu. Yêu cầu: NFR-04, 06, 12.*
 
 ## 1. Kiến trúc
 
@@ -53,8 +53,8 @@ nếu giá đã đổi thì server trả 409 để khách xem lại. Suất đư
 
 ## 4. Kết quả trước và sau
 
-**p95 khi có tải.** Kaggle, [16/11](../../performance/results/20261116T145327Z/REPORT.md) (`60864d7`) so với
-[10/12](../../performance/results/20261210T032612Z/REPORT.md) (`68f47bc`). Yêu cầu là không quá 100 ms ở 300 user:
+**p95 khi có tải.** Kaggle, [16/11](../../performance/results/20261116T145327Z/REPORT.md) so với
+[10/12](../../performance/results/20261210T032612Z/REPORT.md). Yêu cầu là không quá 100 ms ở 300 user:
 
 | Số user | Danh sách: trước → sau | Chi tiết: trước → sau | Trạng thái |
 |---:|---|---|---|
@@ -75,8 +75,7 @@ Lượt đo này dùng một backend với cache trong RAM (Caffeine), chưa ph�
 | Sửa giá ở backend 1, đọc ở backend 2 | Chỉ có 1 backend | Thấy giá mới ngay |
 | 8 người tranh suất Flash Sale cuối, 10 vòng | Chưa có Flash Sale | Mỗi vòng đúng 1 đơn giá ưu đãi, 7 lần 409 |
 
-Bài Flash Sale chạy trên máy cá nhân với MySQL 9.0.1 và một backend; số liệu ở
-[PR #23](https://github.com/HuuHieu03/store_ktpm_phase2_group14/pull/23).
+Bài Flash Sale chạy trên máy cá nhân với MySQL 9.0.1 và một backend.
 
 ## 5. Hạn chế
 

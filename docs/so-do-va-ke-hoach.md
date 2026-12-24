@@ -1,7 +1,6 @@
 # Bộ số đo và cách đo so sánh
 
-Ngày 23/12/2026. Áp cho `main` tại `1c23515`, đã gồm giám sát OBS-01 (PR #21), Flash Sale (PR #23) và
-giới hạn chờ MySQL INFRA-01 (PR #24).
+Ngày 23/12/2026. Áp cho bản đã gồm giám sát OBS-01, Flash Sale và giới hạn chờ MySQL INFRA-01.
 Các ngưỡng là **đề xuất, nhóm chưa chốt**.
 
 Yêu cầu, thuộc tính chất lượng, bảy chỉ số M1–M7, màn hình giám sát và cảnh báo nằm ở
@@ -93,22 +92,22 @@ Mốc 250 ms trong đề xuất đổi thành 200 ms để trùng ngưỡng đ�
 
 ### 6.1 Số đã có (kịch bản `stress`, Kaggle 4 luồng, 1 backend)
 
-| Mốc | Commit | Có gì thêm | p95 danh sách sản phẩm | p95 đơn của tôi | p95 đặt hàng | p95 đăng nhập | Sức chứa |
+| Mốc | Ngày đo | Có gì thêm | p95 danh sách sản phẩm | p95 đơn của tôi | p95 đặt hàng | p95 đăng nhập | Sức chứa |
 |---|---|---|---:|---:|---:|---:|---:|
-| 0. Baseline | `60864d7` (16/11) | Code Phase 1, chưa cải tiến | 150 ms | 180 ms | 190 ms | 540 ms | 300 user |
-| 1 | `88c1262` (26/11) | Cache sản phẩm, giới hạn BCrypt, trừ kho nguyên tử | 14 ms | 42 ms | 55 ms | 500 ms | 400 user |
-| 2 | `68f47bc` (10/12) | Chống trùng đơn, tối ưu tìm đơn, thu hồi token | 12 ms | 24 ms | 60 ms | 410 ms | 400 user |
-| 0. Baseline đo lại | `98a9ba9` (23/12) | Cùng mã ứng dụng với mốc 0 | 190 ms | 250 ms | 230 ms | 630 ms | 300 user |
-| 3. Bản cuối | `20b19d7` (23/12) | Flash Sale, giám sát, circuit breaker, các việc nhóm A | 56 ms | 69 ms | 150 ms | 2.100 ms | 300 user |
+| 0. Baseline | 16/11 | Code Phase 1, chưa cải tiến | 150 ms | 180 ms | 190 ms | 540 ms | 300 user |
+| 1 | 26/11 | Cache sản phẩm, giới hạn BCrypt, trừ kho nguyên tử | 14 ms | 42 ms | 55 ms | 500 ms | 400 user |
+| 2 | 10/12 | Chống trùng đơn, tối ưu tìm đơn, thu hồi token | 12 ms | 24 ms | 60 ms | 410 ms | 400 user |
+| 0. Baseline đo lại | 23/12 | Cùng mã ứng dụng với mốc 0 | 190 ms | 250 ms | 230 ms | 630 ms | 300 user |
+| 3. Bản cuối | 23/12 | Flash Sale, giám sát, circuit breaker, các việc nhóm A | 56 ms | 69 ms | 150 ms | 2.100 ms | 300 user |
 
 Các cột p95 lấy ở 400 user, mức mà baseline bắt đầu vượt ngưỡng. Sức chứa tính theo M1 và M2.
 Mỗi dòng là một máy Kaggle khác nhau; máy đo bản cuối chậm hơn máy đo lại baseline. So chính xác từng cải tiến: [REPORT.md](../performance/REPORT.md).
 
-### 6.2 Các lượt cần chạy, đều trên commit cuối trừ lượt 1
+### 6.2 Các lượt cần chạy, đều trên bản cuối trừ lượt 1
 
 | Lượt | Kịch bản | So với | Trả lời |
 |---|---|---|---|
-| 1 | `stress` tại `98a9ba9` (cùng mã ứng dụng với `60864d7`, có sẵn thang tải tới 500 user) | Chính lượt 16/11 | Máy Kaggle hôm nay có cho cùng kết quả không. Lệch nhiều thì phải chạy lại cả mốc 1 và 2 |
+| 1 | `stress` trên code baseline (Phase 1, chưa cải tiến), thang tải tới 500 user | Chính lượt 16/11 | Máy Kaggle hôm nay có cho cùng kết quả không. Lệch nhiều thì phải chạy lại cả mốc 1 và 2 |
 | 2 | `stress` | Mốc 0, 1, 2 | M1, M2 |
 | 3 | `stress_1000` | – | M3, và có tự hồi phục sau quá tải không |
 | 4 | `hotspot` | 22/11 | M4, M5: 0 sai lệch; có thật sự giảm từ khoảng 47 xuống 38–40 đơn/s không |

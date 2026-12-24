@@ -1,6 +1,6 @@
 # Kế hoạch chốt Phase 2
 
-Lập ngày 23/12/2026, trên `main` tại `fb08688` và nhánh `fix/purchase-limits-client-ip`. Đây là kế hoạch duy nhất;
+Lập ngày 23/12/2026. Đây là kế hoạch duy nhất;
 mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển vào đây. Mã NFR, M1–M7 nằm ở
 [yeu-cau-va-chi-so.md](yeu-cau-va-chi-so.md), mã kiểm thử ở [kich-ban-kiem-thu.md](kich-ban-kiem-thu.md).
 
@@ -38,24 +38,24 @@ mục 5 cũ của [so-do-va-ke-hoach.md](so-do-va-ke-hoach.md) đã chuyển và
 | 11 | Đo tải bản cuối, so với baseline | Hiệu năng | Vừa | Hiếu | A5 |
 | 12 | README, đặc tả, sheet tiến độ, ADR, báo cáo | – | Vừa | Duy | A6 |
 
-**Đã xong trước đó:** A1 (mất MySQL thì báo lỗi nhanh, PR #24) và kịch bản `stress_1000` (PR #25).
+**Đã xong trước đó:** A1 (mất MySQL thì báo lỗi nhanh) và kịch bản `stress_1000`.
 
 **Tiến độ (23/12):**
 
 | Bước | Tình trạng |
 |---|---|
-| 1 | Xong, PR #26 |
+| 1 | Xong |
 | 2 | Đã chốt bộ chỉ số. Các câu còn lại chờ nhóm, tạm làm theo cột "Đề xuất" ở mục 5 |
-| 3, 4 | Xong, PR #27 |
-| 5, 6 | Xong, PR #28 |
-| 7 | Xong, PR #29. Đăng nhập và đăng ký đã thử với khóa thật |
+| 3, 4 | Xong |
+| 5, 6 | Xong |
+| 7 | Xong. Đăng nhập và đăng ký đã thử với khóa thật |
 | 8 | Chạy được bằng Quick Tunnel: CF-01, 03, 04 đạt, CF-02 đạt một phần. CF-05 không đạt với Quick Tunnel, cần tên miền |
-| 9a | Xong code, PR #31 |
-| 9b | Xong, PR #32. CPU tăng 6,9–7,5 điểm %, ngưỡng 5 |
+| 9a | Xong code |
+| 9b | Xong. CPU tăng 6,9–7,5 điểm %, ngưỡng 5 |
 | 9c | Tạm không làm (chốt 23/12) |
 | 10 | Đã diễn tập trên Docker; còn UI-07 trên điện thoại. Phục hồi backend và chuyển replica chưa đạt 30 giây |
 | 11 | Xong: M1–M5 bản cuối và ba lượt so 11 mốc. Còn chốt ngưỡng M4 (mục 5, câu 3) |
-| 12 | Có ADR Flash Sale, ADR Cloudflare (gồm thời gian gọi siteverify) và nội dung sửa đặc tả. README và tài liệu viết lại xong (PR #35). Còn chép vào file đặc tả, sheet tiến độ, báo cáo |
+| 12 | Có ADR Flash Sale, ADR Cloudflare (gồm thời gian gọi siteverify) và nội dung sửa đặc tả. README và tài liệu viết lại xong. Còn chép vào file đặc tả, sheet tiến độ, báo cáo |
 
 Tổng kết, việc còn lại và lưu ý khi demo: [worklog 23/12](../worklogs/2026-12-23_hieunh_docs_phase2-status-summary.md).
 
@@ -68,7 +68,7 @@ Không bỏ bước 1, 5, 10, 11, 12.
 
 ### Bước 1. Merge phần đã làm xong
 
-- Commit tài liệu, mở PR cho nhánh `fix/purchase-limits-client-ip`, đợi CI (`test`, `mysql`) xanh rồi merge.
+- Commit tài liệu, mở PR cho phần giới hạn mua và IP thật, đợi CI (`test`, `mysql`) xanh rồi merge.
 - **Báo trước cho nhóm:** tự hủy đơn quá hạn sẽ bật mặc định trong Compose. Lần chạy đầu, mọi đơn PENDING cũ hơn 30 phút bị hủy
   và hoàn kho.
 - **Xong khi:** `main` có đủ giới hạn 10 đơn chờ, 5 suất Flash Sale, 50 loại trong giỏ; CI của `main` xanh.
